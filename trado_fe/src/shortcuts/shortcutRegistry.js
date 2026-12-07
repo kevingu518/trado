@@ -8,6 +8,8 @@ export const SHORTCUT_REGISTRY = [
   { id: 'help', keys: '?', display: '?', scope: SCOPE.GLOBAL, description: '顯示快捷鍵說明' },
   { id: 'blur', keys: 'escape', display: 'Esc', scope: SCOPE.GLOBAL, description: '取消輸入框 focus' },
 
+  { id: 'privacy-toggle', keys: 'shift+m', display: 'Shift+M', scope: SCOPE.GLOBAL, description: '隱藏 / 顯示金額' },
+
   // 交易頁
   { id: 'trades-new', keys: 'n', display: 'N', scope: SCOPE.TRADES, description: '新增交易（開單）' },
   { id: 'trades-search', keys: '/', display: '/', scope: SCOPE.TRADES, description: 'Focus 股號搜尋' },

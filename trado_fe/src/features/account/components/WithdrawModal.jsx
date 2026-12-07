@@ -1,8 +1,10 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React from 'react';
 import { Modal, Form, InputNumber, DatePicker, Input, message } from 'antd';
 import dayjs from 'dayjs';
 
 const WithdrawModal = ({ open, onCancel, onOk, loading, availableBalance }) => {
+  const { mask } = usePrivacy()
   const [form] = Form.useForm();
 
   const handleOk = async () => {
@@ -49,7 +51,7 @@ const WithdrawModal = ({ open, onCancel, onOk, loading, availableBalance }) => {
       <div style={{ marginBottom: 16, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
         <div style={{ fontSize: 14, color: '#666' }}>可用餘額</div>
         <div style={{ fontSize: 20, fontWeight: 'bold', color: '#1890ff' }}>
-          NT$ {availableBalance.toLocaleString()}
+          NT$ {mask(availableBalance.toLocaleString())}
         </div>
       </div>
 

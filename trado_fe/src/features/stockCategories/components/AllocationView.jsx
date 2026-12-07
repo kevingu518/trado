@@ -1,3 +1,4 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useMemo } from 'react';
 import { Card, Table, Spin, Empty, Tooltip, message } from 'antd';
 import { Pie } from '@ant-design/plots';
@@ -30,6 +31,7 @@ const AllocationView = ({
   onRefetch,
 }) => {
   const { getHex } = useThemePalette();
+  const { masked, mask } = usePrivacy();
   const totalAssets = data?.totalAssets ?? 0;
   const cashBalance = data?.cashBalance ?? 0;
   const positionsValue = data?.positionsValue ?? 0;
@@ -105,7 +107,7 @@ const AllocationView = ({
       align: 'right',
       render: (v) => (
         <span style={{ fontVariantNumeric: 'tabular-nums', color: v > 0 ? 'inherit' : '#bbb' }}>
-          {fmtMoney(v)}
+          {mask(fmtMoney(v))}
         </span>
       ),
     },
@@ -189,13 +191,13 @@ const AllocationView = ({
           gap: 12,
         }}
       >
-        <SummaryCell label="總資產" value={`$${fmtMoney(totalAssets)}`} sub={`持倉 + 現金`} />
-        <SummaryCell label="持倉市值" value={`$${fmtMoney(positionsValue)}`} sub={`${fmtPct(positionsValue / (totalAssets || 1))}`} />
+        <SummaryCell label="總資產" value={`$${mask(fmtMoney(totalAssets))}`} sub={`持倉 + 現金`} />
+        <SummaryCell label="持倉市值" value={`$${mask(fmtMoney(positionsValue))}`} sub={`${fmtPct(positionsValue / (totalAssets || 1))}`} />
         <SummaryCell label="已分配" value={`${summary.assigned} 檔`} sub={`族群 ${cats.length} 個`} />
         <SummaryCell
           label="未分類"
           value={`${summary.unclassifiedCount} 檔`}
-          sub={summary.unclassifiedCount > 0 ? `$${fmtMoney(unclassified.marketValue)}` : '—'}
+          sub={summary.unclassifiedCount > 0 ? `$${mask(fmtMoney(unclassified.marketValue))}` : '—'}
           warn={summary.unclassifiedCount > 0}
         />
       </div>
@@ -234,6 +236,7 @@ const AllocationView = ({
         <Card size="small" title="資產分配" styles={{ body: { padding: 12 } }}>
           {pieData.length > 0 ? (
             <Pie
+              key={String(masked)}
               data={pieData}
               angleField="value"
               colorField="type"
@@ -257,7 +260,7 @@ const AllocationView = ({
                     field: 'value',
                     name: '市值',
                     valueFormatter: (v) =>
-                      `$${Number(v).toLocaleString()}（${fmtPct(v / (totalAssets || 1))}）`,
+                      `${mask(`$${Number(v).toLocaleString()}`)}（${fmtPct(v / (totalAssets || 1))}）`,
                   },
                 ],
               }}
@@ -304,7 +307,7 @@ const AllocationView = ({
                     </Table.Summary.Cell>
                     <Table.Summary.Cell index={2} align="right">
                       <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                        {fmtMoney(unclassified.marketValue)}
+                        {mask(fmtMoney(unclassified.marketValue))}
                       </span>
                     </Table.Summary.Cell>
                     <Table.Summary.Cell index={3} align="right">
@@ -375,7 +378,7 @@ const AllocationView = ({
                 width: 120,
                 align: 'right',
                 render: (v) => (
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(v)}</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{mask(fmtMoney(v))}</span>
                 ),
               },
               {
@@ -413,7 +416,7 @@ const AllocationView = ({
               未分類持股
               <span style={{ marginLeft: 8, color: '#888', fontSize: 12, fontWeight: 'normal' }}>
                 {unclassifiedSymbols.length} 檔 · $
-                {fmtMoney(unclassified.marketValue)}（{fmtPct(unclassified.actualRatio)}）
+                {mask(fmtMoney(unclassified.marketValue))}（{fmtPct(unclassified.actualRatio)}）
               </span>
             </span>
           }
@@ -442,7 +445,7 @@ const AllocationView = ({
                   align: 'right',
                   render: (n) => (
                     <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {Number(n).toLocaleString()}
+                      {mask(Number(n).toLocaleString())}
                     </span>
                   ),
                 },
@@ -466,7 +469,7 @@ const AllocationView = ({
                   width: 120,
                   align: 'right',
                   render: (v) => (
-                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(v)}</span>
+                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{mask(fmtMoney(v))}</span>
                   ),
                 },
                 {

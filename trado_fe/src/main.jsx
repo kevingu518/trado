@@ -8,6 +8,7 @@ import { ThemeProvider, useTheme } from './contexts/ThemeContext'
 import { showInsetEffect } from './utils/insetEffect'
 import './styles/index.scss'
 import App from './App.jsx'
+import { PrivacyProvider } from './contexts/PrivacyContext'
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
@@ -126,7 +127,9 @@ const ThemedApp = () => {
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ThemeProvider>
-      <ThemedApp />
+      <PrivacyProvider>
+        <ThemedApp />
+      </PrivacyProvider>
     </ThemeProvider>
   </StrictMode>,
 )
