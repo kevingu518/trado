@@ -1,5 +1,5 @@
-import { getDashboardApi } from '@api/api_dashboard';
-import { transformDashboard } from './dashboardDTO';
+import { getDashboardApi, getDashboardOverviewApi } from '@api/api_dashboard';
+import { transformDashboard, transformDashboardOverview } from './dashboardDTO';
 
 export const dashboardService = {
   /**
@@ -10,5 +10,14 @@ export const dashboardService = {
   async fetchDashboard(period, benchmark) {
     const data = await getDashboardApi({ period, benchmark });
     return transformDashboard(data);
+  },
+
+  /**
+   * 首屏：今日資產 / 今日績效 / 風險總覽（TD-118）
+   * 只有 benchmark 會影響結果；期間切換不重打這支
+   */
+  async fetchOverview(benchmark) {
+    const data = await getDashboardOverviewApi({ benchmark });
+    return transformDashboardOverview(data);
   },
 };

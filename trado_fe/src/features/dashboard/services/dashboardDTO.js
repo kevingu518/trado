@@ -134,3 +134,92 @@ export const transformDashboard = (data) => ({
   trades: transformTrades(data.trades),
   discipline: transformDiscipline(data.discipline),
 });
+
+/* ────────────────────────────────────────────────────────────
+ * 首屏總覽（TD-118）
+ *
+ * 這裡跟上面的 transformAccount 不同：null 一律保留 null。
+ * 首屏的每一格都是「算得出來才有意義」，把 null 補成 0 會讓
+ * 新帳號看起來像「今天賠了 0 元、風險 0%」，那是錯的訊息。
+ * ──────────────────────────────────────────────────────────── */
+
+const numOrNull = (v) => (v == null ? null : Number(v));
+
+const transformOverviewAccount = (a) =>
+  !a
+    ? null
+    : {
+        totalAssets: numOrNull(a.totalAssets),
+        cash: numOrNull(a.cash),
+        positionValue: numOrNull(a.positionValue),
+        costValue: numOrNull(a.costValue),
+        unrealizedPnL: numOrNull(a.unrealizedPnL),
+        unrealizedPct: numOrNull(a.unrealizedPct),
+        longValue: numOrNull(a.longValue),
+        shortValue: numOrNull(a.shortValue),
+        openPositions: a.openPositions ?? 0,
+        missingPriceSymbols: a.missingPriceSymbols || [],
+      };
+
+const transformOverviewToday = (t) =>
+  !t
+    ? null
+    : {
+        available: Boolean(t.available),
+        date: t.date || null,
+        prevDate: t.prevDate || null,
+        pnl: numOrNull(t.pnl),
+        returnPct: numOrNull(t.returnPct),
+        realizedPnl: numOrNull(t.realizedPnl),
+        unrealizedAndCost: numOrNull(t.unrealizedAndCost),
+        trades: t.trades ?? 0,
+        wins: t.wins ?? 0,
+        losses: t.losses ?? 0,
+        benchmark: t.benchmark || null,
+        benchmarkReturn: numOrNull(t.benchmarkReturn),
+        excess: numOrNull(t.excess),
+      };
+
+const transformOverviewRisk = (r) =>
+  !r
+    ? null
+    : {
+        budgetSource: r.budgetSource || 'default',
+        budgetUsage: numOrNull(r.budgetUsage),
+        bindingBudget: r.bindingBudget || null,
+
+        totalStopRisk: numOrNull(r.totalStopRisk),
+        stopRiskRatio: numOrNull(r.stopRiskRatio),
+        stopRiskBudget: numOrNull(r.stopRiskBudget),
+        stopRiskUsage: numOrNull(r.stopRiskUsage),
+
+        topSector: r.topSector || null,
+        topSectorRatio: numOrNull(r.topSectorRatio),
+        topSectorBudget: numOrNull(r.topSectorBudget),
+        topSectorUsage: numOrNull(r.topSectorUsage),
+
+        portfolioBeta: numOrNull(r.portfolioBeta),
+        betaLow: numOrNull(r.betaLow),
+        betaHigh: numOrNull(r.betaHigh),
+        betaUsage: numOrNull(r.betaUsage),
+
+        netExposure: numOrNull(r.netExposure),
+        grossExposure: numOrNull(r.grossExposure),
+        cashRatio: numOrNull(r.cashRatio),
+        top1Weight: numOrNull(r.top1Weight),
+        currentDrawdown: numOrNull(r.currentDrawdown),
+        openPositions: r.openPositions ?? 0,
+        noStopCount: r.noStopCount ?? 0,
+      };
+
+export const transformDashboardOverview = (data) => {
+  if (!data) return null;
+  return {
+    asOf: data.asOf || null,
+    isTradingDay: Boolean(data.isTradingDay),
+    marketStatus: data.marketStatus || 'awaiting_close',
+    account: transformOverviewAccount(data.account),
+    today: transformOverviewToday(data.today),
+    risk: transformOverviewRisk(data.risk),
+  };
+};

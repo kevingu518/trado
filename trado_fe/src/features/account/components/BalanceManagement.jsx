@@ -1,3 +1,4 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useState } from 'react';
 import { Button, Space, Table, Tag, DatePicker, Modal, InputNumber, Statistic } from 'antd';
 import { PlusOutlined, MinusOutlined, EditOutlined } from '@ant-design/icons';
@@ -9,6 +10,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { colorThemes } from '@/config/colorThemes';
 
 const BalanceManagement = () => {
+  const { mask } = usePrivacy()
   const { balance, loading, deposit, withdraw, setCashBalance, fetchBalance } = useBalance();
   const { history, loading: historyLoading, pagination, fetchHistory } = useBalanceHistory();
   const { theme } = useTheme();
@@ -85,7 +87,7 @@ const BalanceManagement = () => {
         if (record.type === 'set_balance') {
           return (
             <span style={{ fontWeight: 'bold' }}>
-              NT$ {amount.toLocaleString()}
+              NT$ {mask(amount.toLocaleString())}
             </span>
           );
         }
@@ -98,7 +100,7 @@ const BalanceManagement = () => {
             color: record.type === 'deposit' ? depositColor : withdrawColor,
             fontWeight: 'bold'
           }}>
-            {record.type === 'deposit' ? '+' : '-'}NT$ {amount.toLocaleString()}
+            {record.type === 'deposit' ? '+' : '-'}NT$ {mask(amount.toLocaleString())}
           </span>
         );
       },
@@ -108,7 +110,7 @@ const BalanceManagement = () => {
       title: '餘額',
       dataIndex: 'balance',
       key: 'balance',
-      render: (balance) => `NT$ ${balance.toLocaleString()}`,
+      render: (balance) => `NT$ ${mask(balance.toLocaleString())}`,
     },
     {
       title: '類型',
@@ -143,7 +145,7 @@ const BalanceManagement = () => {
       <div style={{ marginBottom: 24 }}>
         <Statistic
           title="帳戶現金餘額"
-          value={balance.balance}
+          value={mask(balance.balance)}
           prefix="NT$"
           loading={loading}
         />

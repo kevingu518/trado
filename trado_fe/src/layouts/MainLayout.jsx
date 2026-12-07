@@ -22,6 +22,7 @@ import { to } from 'await-to-js';
 import { useUserInfo } from '../hooks/useUserInfo';
 import { useTheme } from '../contexts/ThemeContext';
 import ThemeSwitcher from '../components/ThemeSwitcher';
+import PrivacyToggle from '../components/PrivacyToggle';
 import { ShortcutListPopover } from '@/shortcuts';
 import { RiskAlertsProvider, useRiskAlerts } from '../features/risk/contexts/RiskAlertsContext';
 import PerfectScrollbar from 'react-perfect-scrollbar';
@@ -219,6 +220,7 @@ const MainLayoutInner = () => {
         {/* 底部選單 */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
           <ShortcutListPopover />
+          <PrivacyToggle />
           <ThemeSwitcher />
           { userMenuContent() }
         </div>

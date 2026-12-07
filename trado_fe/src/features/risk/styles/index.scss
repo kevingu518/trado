@@ -652,8 +652,7 @@
   }
 }
 
-// Dashboard 的 Spin 容器是 flex column；摘要條不應被壓縮，並與主內容留白
+// 儀表板上放在右欄頂端，間距交給欄的 gap
 .Dashboard .risk-alert-strip {
   flex-shrink: 0;
-  margin-bottom: 12px;
 }

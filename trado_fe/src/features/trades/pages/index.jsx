@@ -1,4 +1,5 @@
 // src/pages/Transactions/index.jsx
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import dayjs from 'dayjs'
 
@@ -29,6 +30,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 const { RangePicker } = DatePicker;
 
 const Transactions = () => {
+  const { mask } = usePrivacy()
   // -------------------------   variables   ----------------------------
   const root = getComputedStyle(document.documentElement)
   const CLR_UP = root.getPropertyValue('--color-up').trim()
@@ -89,6 +91,17 @@ const Transactions = () => {
     setDrawerVisible(true)
     const next = new URLSearchParams(searchParams)
     next.delete('tradeId')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  // 儀表板「今日交易」帶 ?date= 進來時把日期篩選鎖在當天，處理完清掉參數
+  useEffect(() => {
+    const date = searchParams.get('date')
+    if (!date) return
+    const d = dayjs(date)
+    if (d.isValid()) setDateRange([d, d])
+    const next = new URLSearchParams(searchParams)
+    next.delete('date')
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
 
@@ -795,7 +808,7 @@ const Transactions = () => {
             fontWeight: isOpen ? 500 : 700,
             opacity: isOpen ? 0.7 : 1,
           }}>
-            {value > 0 ? '+' : ''}{value.toLocaleString()} 元
+            {mask(`${value > 0 ? '+' : ''}${value.toLocaleString()}`)} 元
           </span>
         )
       },
@@ -1139,7 +1152,7 @@ const Transactions = () => {
               />
               <Statistic
                 title="本頁已實現"
-                value={displayData.reduce((sum, d) => sum + (d.profitLoss || 0), 0)}
+                value={mask(displayData.reduce((sum, d) => sum + (d.profitLoss || 0), 0))}
                 precision={0}
                 valueStyle={{
                   color: displayData.reduce((sum, d) => sum + (d.profitLoss || 0), 0) > 0 ? CLR_UP : CLR_DOWN
@@ -1148,7 +1161,7 @@ const Transactions = () => {
               />
               <Statistic
                 title="本頁未實現"
-                value={displayData.reduce((sum, d) => sum + (d.status === 'open' ? (d.unrealizedPnL || 0) : 0), 0)}
+                value={mask(displayData.reduce((sum, d) => sum + (d.status === 'open' ? (d.unrealizedPnL || 0) : 0), 0))}
                 precision={0}
                 valueStyle={{
                   color: displayData.reduce((sum, d) => sum + (d.status === 'open' ? (d.unrealizedPnL || 0) : 0), 0) > 0 ? CLR_UP : CLR_DOWN

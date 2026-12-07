@@ -1,3 +1,4 @@
+import { MASK, usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Alert, Button, Empty, Spin, Table, Tag, Tooltip, theme as antdTheme } from 'antd'
@@ -48,6 +49,7 @@ const Stat = ({ label, value, hint, color }) => (
  */
 const ExposureOverview = ({ exposure, tableHeight }) => {
   const navigate = useNavigate()
+  const { masked, mask } = usePrivacy()
   const { token } = antdTheme.useToken()
   const { data, loading, error, refresh } = exposure
 
@@ -119,8 +121,7 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
       align: 'right',
       render: (v) => (
         <span className="fw-600" style={{ color: v < 0 ? CLR_DOWN : undefined }}>
-          {v < 0 ? '−' : ''}
-          {Math.abs(v).toLocaleString()}
+          {mask(`${v < 0 ? '−' : ''}${Math.abs(v).toLocaleString()}`)}
         </span>
       ),
     },
@@ -177,7 +178,7 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
           return (
             <Tooltip title="停損在成本的另一側，最大虧損沒有上限，不計入總停損風險">
               <span className="fw-600">
-                {fmtPrice(v)}
+                {mask(fmtPrice(v))}
                 <Tag color="volcano" style={{ marginInlineStart: 4, marginInlineEnd: 0 }}>
                   設錯邊
                 </Tag>
@@ -186,8 +187,8 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
           )
         }
         return (
-          <Tooltip title={`若跌到停損價出場，預估虧損 ${Number(r.stopRiskAmount).toLocaleString()}`}>
-            <span className="fw-600">{fmtPrice(v)}</span>
+          <Tooltip title={`若跌到停損價出場，預估虧損 ${mask(Number(r.stopRiskAmount).toLocaleString())}`}>
+            <span className="fw-600">{mask(fmtPrice(v))}</span>
           </Tooltip>
         )
       },
@@ -252,7 +253,7 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
     legend: false,
     label: false,
     tooltip: {
-      items: [{ field: 'value', name: '金額', valueFormatter: (v) => fmtWan(v) }],
+      items: [{ field: 'value', name: '金額', valueFormatter: (v) => mask(fmtWan(v)) }],
     },
     width: 168,
     height: 168,
@@ -284,20 +285,20 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
               label="淨曝險"
               value={fmtPct(exposureData?.netRatio)}
               hint="(多單市值 − 空單市值) ÷ 總資產。代表淨方向的市場敏感度"
-              sub={`多 ${fmtWan(exposureData?.longValue)} · 空 ${fmtWan(exposureData?.shortValue)}`}
+              sub={`多 ${mask(fmtWan(exposureData?.longValue))} · 空 ${mask(fmtWan(exposureData?.shortValue))}`}
             />
             <RiskKpi
               label="毛曝險"
               value={fmtPct(exposureData?.grossRatio)}
               hint="(多單市值 + 空單市值) ÷ 總資產。不管方向，全部押下去的規模"
-              sub={`持倉市值 ${fmtWan(exposureData?.grossValue)}`}
+              sub={`持倉市值 ${mask(fmtWan(exposureData?.grossValue))}`}
             />
             <RiskKpi
               label="現金比重"
               value={fmtPct(exposureData?.cashRatio)}
               status={cashBelowMin ? 'warning' : 'neutral'}
               hint={`現金 ÷ 總資產。v1 下限 ${fmtPct(thresholds.cashMin, 0)}`}
-              sub={`現金 ${fmtWan(data?.account?.cashBalance)}`}
+              sub={`現金 ${mask(fmtWan(data?.account?.cashBalance))}`}
             />
             <RiskKpi
               label="持倉 beta"
@@ -328,15 +329,15 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
               hint={`Σ(成本 − 停損) × 股數 ÷ 總資產。v1 上限 ${fmtPct(thresholds.stopRiskMax, 0)}；沒有有效停損的部位不計入`}
               sub={
                 stopRisk?.uncoveredPositions > 0
-                  ? `約 ${fmtWan(stopRisk.total)} 元 · ${stopRisk.uncoveredPositions} 筆未設停損`
-                  : `約 ${fmtWan(stopRisk?.total)} 元`
+                  ? `約 ${mask(fmtWan(stopRisk.total))} 元 · ${stopRisk.uncoveredPositions} 筆未設停損`
+                  : `約 ${mask(fmtWan(stopRisk?.total))} 元`
               }
             />
             <RiskKpi
               label="總資產"
-              value={fmtWan(data?.account?.totalAssets)}
+              value={mask(fmtWan(data?.account?.totalAssets))}
               hint="現金 + 持倉市值，是上面所有比例的分母"
-              sub={`現金 ${fmtWan(data?.account?.cashBalance)} · 持倉 ${fmtWan(data?.account?.positionsValue)}`}
+              sub={`現金 ${mask(fmtWan(data?.account?.cashBalance))} · 持倉 ${mask(fmtWan(data?.account?.positionsValue))}`}
             />
           </div>
 
@@ -344,7 +345,7 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
           {donutParts.length >= 2 && (
             <div className="risk-summary-chart">
               <div className="risk-donut">
-                <Pie {...donutConfig} />
+                <Pie key={String(masked)} {...donutConfig} />
                 <div className="risk-donut-center">
                   <span className="risk-donut-center-label">淨曝險</span>
                   <span className="risk-donut-center-value">{fmtPct(exposureData?.netRatio)}</span>
@@ -401,14 +402,14 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
                   key={p.tradeId}
                   title={`${
                     p.reason === 'invalid_stop' ? '停損設在成本的另一側' : '沒有填停損價'
-                  }；市值 ${fmtWan(Math.abs(p.marketValue))}，點擊開啟交易詳情`}
+                  }；市值 ${mask(fmtWan(Math.abs(p.marketValue)))}，點擊開啟交易詳情`}
                 >
                   <span
                     className="risk-nostop-chip"
                     onClick={() => navigate(`/trades?tradeId=${p.tradeId}`)}
                   >
                     {p.symbol}
-                    <span className="text-hint"> × {Number(p.shares).toLocaleString()}</span>
+                    <span className="text-hint"> × {mask(Number(p.shares).toLocaleString())}</span>
                     {p.reason === 'invalid_stop' && <Tag color="volcano">設錯邊</Tag>}
                   </span>
                 </Tooltip>
@@ -427,6 +428,7 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
  */
 export const ExposureAnalysis = ({ exposure }) => {
   const navigate = useNavigate()
+  const { masked } = usePrivacy()
   const { token } = antdTheme.useToken()
   const { data } = exposure
 
@@ -587,7 +589,7 @@ export const ExposureAnalysis = ({ exposure }) => {
                     style={{ color: token.colorInfo }}
                   />
                 )}
-                <span>{s.message}</span>
+                <span>{masked ? s.message.replace(/[\d,.]+(?=\s*元)/g, MASK) : s.message}</span>
               </li>
             ))}
           </ul>

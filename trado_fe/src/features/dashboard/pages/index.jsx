@@ -1,12 +1,17 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Segmented, Card, Button, Progress, Rate, Spin, Tag, Tooltip, theme as antdTheme } from 'antd'
-import { Column, Line, Scatter } from '@ant-design/plots'
+import { Segmented, Card, Button, Progress, Rate, Tag, Tooltip, theme as antdTheme } from 'antd'
+import { Column, Scatter } from '@ant-design/plots'
 import { useTheme } from '../../../contexts/ThemeContext'
 import { useDashboard, fmtMoney, fmtSign, fmtPct } from '../hooks/useDashboard'
+import { useDashboardOverview } from '../hooks/useDashboardOverview'
 import Sparkline from '../components/Sparkline'
 import AlertSummaryStrip from '../../risk/components/AlertSummaryStrip'
-import PerfectScrollbar from 'react-perfect-scrollbar'
+import AssetTodayCard from '../components/AssetTodayCard'
+import RiskOverviewCard from '../components/RiskOverviewCard'
+import DetailCollapse from '../components/DetailCollapse'
+import PerformanceTrendCard from '../components/PerformanceTrendCard'
 
 const SectionTitle = ({ label }) => (
   <span className="text-subtitle">{label}</span>
@@ -42,6 +47,7 @@ const Dashboard = () => {
   const navigate = useNavigate()
   const { theme } = useTheme()
   const { token } = antdTheme.useToken()
+  const { masked, mask } = usePrivacy()
 
   const root = getComputedStyle(document.documentElement)
   const CLR_UP   = root.getPropertyValue('--color-up').trim()
@@ -77,44 +83,71 @@ const Dashboard = () => {
     perfCurveData,
   } = useDashboard()
 
-  if (!acct || !perf || !discipline) {
-    return (
-      <div className="Dashboard" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-        <Spin size="large" />
-      </div>
-    )
-  }
+  // 首屏只跟著 benchmark 變（AC-10：期間切換不影響今日類區塊）
+  const { data: overview, loading: overviewLoading, error: overviewError } = useDashboardOverview(benchmark)
 
-  const cashPct   = acct.totalAssets ? Math.round((acct.cashLevel / acct.totalAssets) * 100) : 0
-  const risk      = perf.risk
-  const trend = acct.assetTrend || []
+  const detailReady = Boolean(acct && perf && discipline)
+
+  const cashPct   = acct?.totalAssets ? Math.round((acct.cashLevel / acct.totalAssets) * 100) : 0
+  const risk      = perf?.risk
+  const trend = acct?.assetTrend || []
   const trendDiff = trend.length > 1 ? trend[trend.length - 1] - trend[0] : 0
   const trendClr  = pnlColor(trendDiff)
 
   return (
     <div className="Dashboard">
-      <Spin spinning={loading}>
-        <div className="dashboard-top-bar">
-          <span className="text-title">儀表板</span>
+      <div className="dashboard-top-bar">
+        <span className="text-title">儀表板</span>
+        <div className="dashboard-top-right">
+          <span className="text-hint">績效基準</span>
           <Segmented
-            value={periodRange}
-            onChange={setPeriodRange}
+            size="small"
+            value={benchmark}
+            onChange={setBenchmark}
             options={[
-              { label: '本月', value: 'month' },
-              { label: 'Q1',   value: 'q1'    },
-              { label: 'Q2',   value: 'q2'    },
-              { label: 'Q3',   value: 'q3'    },
-              { label: 'Q4',   value: 'q4'    },
-              { label: '今年', value: 'year'  },
+              { label: '加權指數', value: 'TAIEX' },
+              { label: '0050', value: '0050' },
             ]}
           />
         </div>
-        <AlertSummaryStrip />
+      </div>
+
+      {/* 左欄看錢與績效，右欄看風險。「今日需要關注」等 TD-119 有內容再加回來 */}
+      <div className="dashboard-overview-row">
+        <div className="dashboard-overview-col">
+          <AssetTodayCard overview={overview} />
+          <PerformanceTrendCard
+            perf={perf}
+            perfDiff={perfDiff}
+            curve={perfCurveData}
+            periodRange={periodRange}
+            onPeriodChange={setPeriodRange}
+            loading={loading}
+          />
+        </div>
+        <div className="dashboard-overview-col">
+          <AlertSummaryStrip />
+          <RiskOverviewCard overview={overview} />
+        </div>
+      </div>
+      {overviewLoading && !overview && (
+        <div className="dashboard-inline-hint text-hint">首屏資料載入中…</div>
+      )}
+      {overviewError && (
+        <div className="dashboard-inline-hint text-hint">
+          首屏資料暫時抓不到（{overviewError.msg || overviewError.message || '未知錯誤'}），詳細數據仍可查看。
+        </div>
+      )}
+
+      <DetailCollapse
+        ready={detailReady}
+        loading={loading}
+      >
+        {() => (
         <div className="dashboard-main-row">
 
           {/* ══════ 左側：帳戶狀態（即時快照）══════ */}
           <div className="dashboard-col-left">
-            <PerfectScrollbar options={{ suppressScrollX: true }}>
             <Card
               className="dashboard-section-card"
               title={
@@ -129,7 +162,7 @@ const Dashboard = () => {
                 <div className="account-status-item account-status-asset">
                   <div className="mc-label text-hint">總資產</div>
                   <div className="hero-value text-h4">
-                    {fmtMoney(acct.totalAssets)}<span className="mc-unit text-hint">元</span>
+                    {mask(fmtMoney(acct.totalAssets))}<span className="mc-unit text-hint">元</span>
                   </div>
                   {acct.assetTrend && acct.assetTrend.length > 1 && (
                     <Sparkline data={acct.assetTrend} color={trendClr} />
@@ -140,7 +173,7 @@ const Dashboard = () => {
                     <span className="mc-label text-hint">現金水位</span>
                     <div className="account-status-center">
                       {acct.cashLevel != null ? (
-                        <Tooltip title={`${fmtMoney(acct.cashLevel)} 元`}>
+                        <Tooltip title={`${mask(fmtMoney(acct.cashLevel))} 元`}>
                           <div style={{ cursor: 'default' }}>
                             <Progress
                               type="dashboard"
@@ -278,12 +311,10 @@ const Dashboard = () => {
                 )}
               </div>
             </Card>
-            </PerfectScrollbar>
           </div>
 
           {/* ══════ 右側：時段分析區 ══════ */}
           <div className="dashboard-col-right">
-              <PerfectScrollbar className="dashboard-period-cards" options={{ suppressScrollX: true }}>
               {/* ══════ ② 績效 vs 大盤 ══════ */}
               <Card
                 className="dashboard-section-card"
@@ -313,17 +344,6 @@ const Dashboard = () => {
                     )}
                   </div>
                 }
-                extra={
-                  <Segmented
-                    size="small"
-                    value={benchmark}
-                    onChange={setBenchmark}
-                    options={[
-                      { label: '加權指數', value: 'TAIEX' },
-                      { label: '0050', value: '0050' },
-                    ]}
-                  />
-                }
                 styles={{ body: { padding: '16px' } }}
               >
                 <div className="perf-card">
@@ -335,7 +355,7 @@ const Dashboard = () => {
                         {perf.myReturn != null ? fmtPct(perf.myReturn) : '--'}
                       </span>
                       <span className="perf-return-sub fw-600" style={{ color: pnlColor(perf.myPnL) }}>
-                        {fmtSign(perf.myPnL)}{fmtMoney(perf.myPnL)}<span className="mc-unit text-hint">元</span>
+                        {mask(`${fmtSign(perf.myPnL)}${fmtMoney(perf.myPnL)}`)}<span className="mc-unit text-hint">元</span>
                       </span>
                     </div>
                     <div className="perf-return-col">
@@ -363,7 +383,7 @@ const Dashboard = () => {
                     />
                     <MetricCell
                       label="盈虧比"
-                      hint={`平均獲利 ${fmtMoney(perf.avgWin)} ÷ 平均虧損 ${fmtMoney(perf.avgLoss)}`}
+                      hint={`平均獲利 ${mask(fmtMoney(perf.avgWin))} ÷ 平均虧損 ${mask(fmtMoney(perf.avgLoss))}`}
                       value={perf.rrRatio > 0 ? `${perf.rrRatio.toFixed(2)}x` : '−'}
                       color={perf.rrRatio > 1 ? CLR_UP : perf.rrRatio > 0 ? CLR_DOWN : CLR_NONE}
                       dim={perf.rrRatio === 0}
@@ -379,7 +399,7 @@ const Dashboard = () => {
                       label="期望值／筆"
                       hint="勝率 × 平均獲利 − 敗率 × 平均虧損：每做一筆平均的期望損益"
                       value={perf.expectancy != null
-                        ? <>{fmtSign(perf.expectancy)}{fmtMoney(perf.expectancy)}<span className="mc-unit text-hint">元</span></>
+                        ? <>{mask(`${fmtSign(perf.expectancy)}${fmtMoney(perf.expectancy)}`)}<span className="mc-unit text-hint">元</span></>
                         : '−'}
                       color={perf.expectancy != null ? pnlColor(perf.expectancy) : CLR_NONE}
                       dim={perf.expectancy == null}
@@ -484,47 +504,6 @@ const Dashboard = () => {
                     />
                   </div>
 
-                  {/* 淨值曲線：兩條都從 1.0 起算，看相對成長 */}
-                  {perfCurveData.length > 0 && (
-                    <div className="perf-curve">
-                      <Line
-                        data={perfCurveData}
-                        xField="date"
-                        yField="value"
-                        colorField="series"
-                        shapeField="smooth"
-                        scale={{
-                          color: {
-                            domain: ['我的淨值', '基準'],
-                            range: [theme.primary, CLR_NONE],
-                          },
-                          y: { nice: true },
-                        }}
-                        style={{ lineWidth: 2 }}
-                        axis={{
-                          x: {
-                            title: false,
-                            labelFormatter: (v) => {
-                              const d = new Date(v)
-                              return `${d.getMonth() + 1}/${d.getDate()}`
-                            },
-                          },
-                          y: {
-                            title: false,
-                            labelFormatter: (v) => `${v.toFixed(2)}`,
-                          },
-                        }}
-                        legend={{ color: { position: 'top', layout: { justifyContent: 'flex-end' } } }}
-                        tooltip={{
-                          items: [
-                            { field: 'value', name: '相對淨值', valueFormatter: (v) => Number(v).toFixed(3) },
-                          ],
-                        }}
-                        height={170}
-                        autoFit={true}
-                      />
-                    </div>
-                  )}
                 </div>
               </Card>
 
@@ -552,7 +531,7 @@ const Dashboard = () => {
                             <div key={s.name} className="strategy-table-row">
                               <span className="fw-600">{s.name}</span>
                               <span className="fw-600" style={{ color: pnlColor(s.pnl) }}>
-                                {fmtSign(s.pnl)}{fmtMoney(s.pnl)}
+                                {mask(`${fmtSign(s.pnl)}${fmtMoney(s.pnl)}`)}
                               </span>
                               <span style={{ color: s.winRate > 50 ? CLR_UP : s.winRate > 0 ? CLR_DOWN : CLR_NONE }}>
                                 {s.winRate}%
@@ -567,6 +546,7 @@ const Dashboard = () => {
                       </div>
                       <div style={{ marginTop: 16 }}>
                         <Column
+                          key={String(masked)}
                           data={strategyChartData}
                           xField="name"
                           yField="value"
@@ -579,12 +559,12 @@ const Dashboard = () => {
                             x: { title: false },
                             y: {
                               title: false,
-                              labelFormatter: (v) => v >= 1000 || v <= -1000 ? `${v / 1000}k` : `${v}`,
+                              labelFormatter: (v) => mask(v >= 1000 || v <= -1000 ? `${v / 1000}k` : `${v}`),
                             },
                           }}
                           tooltip={{
                             items: [
-                              { field: 'value', name: '累計損益', valueFormatter: (v) => `${v > 0 ? '+' : ''}${Number(v).toLocaleString()} 元` },
+                              { field: 'value', name: '累計損益', valueFormatter: (v) => mask(`${v > 0 ? '+' : ''}${Number(v).toLocaleString()} 元`) },
                             ],
                           }}
                           height={160}
@@ -606,6 +586,7 @@ const Dashboard = () => {
                   {filteredTrades.length > 0 ? (
                     <>
                       <Scatter
+                        key={String(masked)}
                         data={scatterData}
                         xField="date"
                         yField="pnl"
@@ -630,7 +611,7 @@ const Dashboard = () => {
                             title: false,
                             gridStroke: 'rgba(0,0,0,0.06)',
                             gridLineDash: [4, 4],
-                            labelFormatter: (v) => v >= 1000 || v <= -1000 ? `${v / 1000}k` : `${v}`,
+                            labelFormatter: (v) => mask(v >= 1000 || v <= -1000 ? `${v / 1000}k` : `${v}`),
                           },
                         }}
                         tooltip={{
@@ -640,7 +621,7 @@ const Dashboard = () => {
                               const d = new Date(v)
                               return `${d.getMonth() + 1}/${d.getDate()}`
                             }},
-                            { field: 'pnl', name: '損益', valueFormatter: (v) => `${v > 0 ? '+' : ''}${Number(v).toLocaleString()} 元` },
+                            { field: 'pnl', name: '損益', valueFormatter: (v) => mask(`${v > 0 ? '+' : ''}${Number(v).toLocaleString()} 元`) },
                           ],
                         }}
                         annotations={[
@@ -654,13 +635,13 @@ const Dashboard = () => {
                           <div className="pnl-summary-item">
                             <span className="mc-label text-hint">平均獲利</span>
                             <span className="text-body fw-600" style={{ color: CLR_UP }}>
-                              +{fmtMoney(avgWin)}<span className="mc-unit text-hint">元</span>
+                              {mask(`+${fmtMoney(avgWin)}`)}<span className="mc-unit text-hint">元</span>
                             </span>
                           </div>
                           <div className="pnl-summary-item">
                             <span className="mc-label text-hint">平均虧損</span>
                             <span className="text-body fw-600" style={{ color: CLR_DOWN }}>
-                              −{fmtMoney(Math.abs(avgLoss))}<span className="mc-unit text-hint">元</span>
+                              {mask(`−${fmtMoney(Math.abs(avgLoss))}`)}<span className="mc-unit text-hint">元</span>
                             </span>
                           </div>
                           <div className="pnl-summary-item">
@@ -872,10 +853,10 @@ const Dashboard = () => {
                 )}
               </Card>
 
-            </PerfectScrollbar>{/* end dashboard-period-cards */}
           </div>{/* end dashboard-col-right */}
-        </div>{/* end dashboard-main-row */}
-      </Spin>
+        </div>
+        )}
+      </DetailCollapse>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 // src/features/tradeImport/components/ImportTradesModal.jsx
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useRef } from 'react'
 import {
   Modal, Button, Steps, Select, Input, Alert, Tag, Table, Statistic, Spin, Tooltip, message,
@@ -26,6 +27,7 @@ const formatNumber = (n) => (n == null ? '—' : new Intl.NumberFormat('zh-TW').
 const formatMoney = (n) => (n == null || n === 0 ? '—' : `$${formatNumber(n)}`)
 
 const ImportTradesModal = ({ visible, onClose, onImported }) => {
+  const { mask } = usePrivacy()
   const fileInputRef = useRef(null)
   const {
     step,
@@ -110,8 +112,8 @@ const ImportTradesModal = ({ visible, onClose, onImported }) => {
     { title: '代號', dataIndex: 'symbol', width: 72 },
     { title: '名稱', dataIndex: 'name', width: 84, ellipsis: true },
     { title: '動作', dataIndex: 'actionLabel', width: 56 },
-    { title: '股數', dataIndex: 'shares', width: 76, align: 'right', render: formatNumber },
-    { title: '價格', dataIndex: 'price', width: 76, align: 'right', render: formatNumber },
+    { title: '股數', dataIndex: 'shares', width: 76, align: 'right', render: (v) => mask(formatNumber(v)) },
+    { title: '價格', dataIndex: 'price', width: 76, align: 'right', render: (v) => mask(formatNumber(v)) },
     {
       title: '狀態',
       key: 'status',
@@ -300,7 +302,7 @@ const ImportTradesModal = ({ visible, onClose, onImported }) => {
           className='mb-sm'
           type="info"
           showIcon
-          message={`這批是淨買超，會自動補一筆入金 ${formatMoney(summary.depositAmount)}，匯入前後的現金餘額不變。`}
+          message={`這批是淨買超，會自動補一筆入金 ${mask(formatMoney(summary.depositAmount))}，匯入前後的現金餘額不變。`}
         />
       )}
       {summary?.invalidCount > 0 && (
@@ -376,7 +378,7 @@ const ImportTradesModal = ({ visible, onClose, onImported }) => {
           <Alert
             type="info"
             showIcon
-            message={`已自動補入金 ${formatMoney(result.depositAmount)}`}
+            message={`已自動補入金 ${mask(formatMoney(result.depositAmount))}`}
             description={result.depositDate && `入金日期：${result.depositDate}`}
           />
         )}

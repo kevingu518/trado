@@ -1,3 +1,4 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useMemo, useState } from 'react';
 import { Card, Table, Segmented, Spin, Empty, Alert, Tag } from 'antd';
 import { ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
@@ -35,6 +36,7 @@ const FlowStat = ({ label, value, sub, valueColor }) => (
 );
 
 const CategoryFlowView = () => {
+  const { masked, mask } = usePrivacy();
   const { getHex } = useThemePalette();
   const { data, loading, error } = useAllocationFlow();
   const [mode, setMode] = useState('pie'); // 'pie' | 'sankey'
@@ -203,7 +205,7 @@ const CategoryFlowView = () => {
       items: [{
         field: 'value',
         name: '成本',
-        valueFormatter: (v) => `$${fmtMoney(v)}`,
+        valueFormatter: (v) => `$${mask(fmtMoney(v))}`,
       }],
     },
     label: false,
@@ -274,7 +276,7 @@ const CategoryFlowView = () => {
         const color = d > 0 ? 'var(--color-up)' : d < 0 ? 'var(--color-down)' : '#999';
         return (
           <span style={{ fontVariantNumeric: 'tabular-nums', color }}>
-            {d > 0 ? '+' : ''}${fmtMoney(d)}
+            {mask(`${d > 0 ? '+' : ''}$${fmtMoney(d)}`)}
           </span>
         );
       },
@@ -352,7 +354,7 @@ const CategoryFlowView = () => {
               {up ? '+' : ''}{fmtPct(pr)}
             </div>
             <div style={{ fontSize: 11, color: '#bbb' }}>
-              {row.pnl >= 0 ? '+' : '-'}${fmtMoney(Math.abs(row.pnl))}
+              {mask(`${row.pnl >= 0 ? '+' : '-'}$${fmtMoney(Math.abs(row.pnl))}`)}
             </div>
           </div>
         );
@@ -413,7 +415,7 @@ const CategoryFlowView = () => {
                   上次（{dateLabel(previous?.date)}）
                 </div>
                 {prevPie.length > 0
-                  ? <Pie {...pieConfig(prevPie)} />
+                  ? <Pie key={String(masked)} {...pieConfig(prevPie)} />
                   : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="無資料" style={{ padding: '52px 0' }} />}
               </div>
               <div>
@@ -421,7 +423,7 @@ const CategoryFlowView = () => {
                   最新（{dateLabel(current?.date)}）
                 </div>
                 {currPie.length > 0
-                  ? <Pie {...pieConfig(currPie)} />
+                  ? <Pie key={String(masked)} {...pieConfig(currPie)} />
                   : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="無資料" style={{ padding: '52px 0' }} />}
               </div>
             </div>
@@ -440,11 +442,11 @@ const CategoryFlowView = () => {
               <div style={{ display: 'grid', gridTemplateColumns: previous ? 'repeat(3, 1fr)' : '1fr', gap: 12 }}>
                 <FlowStat
                   label="總持倉成本"
-                  value={`$${fmtMoney(totalCurr)}`}
-                  sub={previous ? `上次 $${fmtMoney(totalPrev)}（${totalDelta >= 0 ? '+' : '-'}$${fmtMoney(Math.abs(totalDelta))}）` : null}
+                  value={`$${mask(fmtMoney(totalCurr))}`}
+                  sub={previous ? `上次 $${mask(fmtMoney(totalPrev))}（${totalDelta >= 0 ? '+' : '-'}$${mask(fmtMoney(Math.abs(totalDelta)))}）` : null}
                 />
-                {previous && <FlowStat label="加碼合計" value={`+$${fmtMoney(addSum)}`} valueColor="var(--color-up)" />}
-                {previous && <FlowStat label="減碼合計" value={cutSum < 0 ? `-$${fmtMoney(Math.abs(cutSum))}` : '$0'} valueColor="var(--color-down)" />}
+                {previous && <FlowStat label="加碼合計" value={`+$${mask(fmtMoney(addSum))}`} valueColor="var(--color-up)" />}
+                {previous && <FlowStat label="減碼合計" value={cutSum < 0 ? `-$${mask(fmtMoney(Math.abs(cutSum)))}` : '$0'} valueColor="var(--color-down)" />}
               </div>
               {previous && ((topUp && topUp.deltaRatio > 0.0005) || (topDown && topDown.deltaRatio < -0.0005)) && (
                 <div style={{ marginTop: 10, display: 'flex', gap: 16, fontSize: 12, color: '#888', flexWrap: 'wrap' }}>
@@ -486,11 +488,11 @@ const CategoryFlowView = () => {
             styles={{ body: { padding: 16, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }}
           >
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-              <FlowStat label="總持倉成本" value={`$${fmtMoney(totalCurr)}`} />
+              <FlowStat label="總持倉成本" value={`$${mask(fmtMoney(totalCurr))}`} />
               <FlowStat
                 label="總市值"
-                value={`$${fmtMoney(totalMarketValue)}`}
-                sub={unpricedCost > 0 ? `${fmtMoney(unpricedCost)} 成本無報價，未計入` : null}
+                value={`$${mask(fmtMoney(totalMarketValue))}`}
+                sub={unpricedCost > 0 ? `${mask(fmtMoney(unpricedCost))} 成本無報價，未計入` : null}
               />
             </div>
             <div style={{ marginTop: 16 }}>
@@ -498,7 +500,7 @@ const CategoryFlowView = () => {
                 label="浮盈虧"
                 value={totalPnlRatio === null
                   ? '—'
-                  : `${totalPnl >= 0 ? '+' : '-'}$${fmtMoney(Math.abs(totalPnl))}`}
+                  : `${totalPnl >= 0 ? '+' : '-'}$${mask(fmtMoney(Math.abs(totalPnl)))}`}
                 sub={totalPnlRatio === null ? '尚無報價' : `報酬率 ${totalPnl >= 0 ? '+' : ''}${fmtPct(totalPnlRatio)}（以有報價部位成本計）`}
                 valueColor={totalPnl > 0 ? 'var(--color-up)' : totalPnl < 0 ? 'var(--color-down)' : 'inherit'}
               />
@@ -544,6 +546,7 @@ const CategoryFlowView = () => {
         >
           {snapshotData.length > 0 ? (
             <Sankey
+              key={String(masked)}
               data={snapshotData}
               nodeWidthRatio={0.025}
               nodePaddingRatio={0.04}
@@ -564,14 +567,14 @@ const CategoryFlowView = () => {
                   const key = String(nodeKey(d) ?? '');
                   const name = key.replace(/^上次·/, '').replace(/^現在·/, '');
                   const v = d.value;
-                  return (v != null && !Number.isNaN(v)) ? `${name}  $${fmtMoney(v)}` : name;
+                  return (v != null && !Number.isNaN(v)) ? `${name}  $${mask(fmtMoney(v))}` : name;
                 },
                 labelFontSize: 12,
                 labelFill: '#333',
                 labelSpacing: 4,
               }}
               tooltip={{
-                items: [{ field: 'value', name: '成本', valueFormatter: (v) => `$${fmtMoney(v)}` }],
+                items: [{ field: 'value', name: '成本', valueFormatter: (v) => `$${mask(fmtMoney(v))}` }],
               }}
               height={Math.max(320, rows.length * 52)}
               autoFit
@@ -594,6 +597,7 @@ const CategoryFlowView = () => {
         >
           {rotationData.length > 0 ? (
             <Sankey
+              key={String(masked)}
               data={rotationData}
               nodeWidthRatio={0.025}
               nodePaddingRatio={0.04}
@@ -612,14 +616,14 @@ const CategoryFlowView = () => {
                   const key = String(nodeKey(d) ?? '');
                   const name = key.replace(/^賣出·/, '').replace(/^買進·/, '');
                   const v = d.value;
-                  return (v != null && !Number.isNaN(v)) ? `${name}  $${fmtMoney(v)}` : name;
+                  return (v != null && !Number.isNaN(v)) ? `${name}  $${mask(fmtMoney(v))}` : name;
                 },
                 labelFontSize: 12,
                 labelFill: '#333',
                 labelSpacing: 4,
               }}
               tooltip={{
-                items: [{ field: 'value', name: '成交額', valueFormatter: (v) => `$${fmtMoney(v)}` }],
+                items: [{ field: 'value', name: '成交額', valueFormatter: (v) => `$${mask(fmtMoney(v))}` }],
               }}
               height={Math.max(320, ((data?.rotation?.sells?.length || 0) + (data?.rotation?.buys?.length || 0)) * 48)}
               autoFit
@@ -631,7 +635,7 @@ const CategoryFlowView = () => {
                 尚無買賣明細，以下為目前持倉佔比（依持倉成本）
               </div>
               <div style={{ flex: 1, minHeight: 200, maxWidth: 460, width: '100%', margin: '0 auto' }}>
-                <Pie {...pieConfig(currPie)} height={undefined} autoFit />
+                <Pie key={String(masked)} {...pieConfig(currPie)} height={undefined} autoFit />
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px 14px', marginTop: 8 }}>
                 {rows.map((r) => (

@@ -1,3 +1,4 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -37,6 +38,7 @@ const fmtPrice = (v) => (v == null ? '—' : Number(v).toLocaleString(undefined,
 const fmtDate = (iso) => (iso ? iso.replaceAll('-', '/') : '')
 
 const RiskCenter = () => {
+  const { mask } = usePrivacy()
   const navigate = useNavigate()
   const { token } = antdTheme.useToken()
   const {
@@ -120,8 +122,8 @@ const RiskCenter = () => {
         return <Tag color={meta.color}>{meta.label}</Tag>
       },
     },
-    { title: '股數', dataIndex: 'shares', width: 64, align: 'right', render: fmtInt },
-    { title: '均價', dataIndex: 'avgPrice', width: 76, align: 'right', render: fmtPrice },
+    { title: '股數', dataIndex: 'shares', width: 64, align: 'right', render: (v) => mask(fmtInt(v)) },
+    { title: '均價', dataIndex: 'avgPrice', width: 76, align: 'right', render: (v) => mask(fmtPrice(v)) },
     {
       title: '停損價',
       dataIndex: 'stopLoss',
@@ -133,13 +135,13 @@ const RiskCenter = () => {
         if (r.stopRiskAmount == null) {
           return (
             <Tooltip title="停損在成本的另一側，最大虧損沒有上限">
-              <span className="fw-600">{fmtPrice(v)}</span>
+              <span className="fw-600">{mask(fmtPrice(v))}</span>
             </Tooltip>
           )
         }
         return (
-          <Tooltip title={`若跌到停損價出場，預估虧損 −${Number(r.stopRiskAmount).toLocaleString()}`}>
-            <span className="fw-600">{fmtPrice(v)}</span>
+          <Tooltip title={`若跌到停損價出場，預估虧損 ${mask(`−${Number(r.stopRiskAmount).toLocaleString()}`)}`}>
+            <span className="fw-600">{mask(fmtPrice(v))}</span>
           </Tooltip>
         )
       },
@@ -179,8 +181,7 @@ const RiskCenter = () => {
           <span className="text-hint">—</span>
         ) : (
           <span className="fw-600" style={{ color: v > 0 ? CLR_UP : v < 0 ? CLR_DOWN : undefined }}>
-            {v > 0 ? '+' : ''}
-            {Number(v).toLocaleString()}
+            {mask(`${v > 0 ? '+' : ''}${Number(v).toLocaleString()}`)}
           </span>
         ),
     },

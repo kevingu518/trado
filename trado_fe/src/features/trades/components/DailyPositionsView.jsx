@@ -1,3 +1,4 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useState, useEffect, useMemo } from 'react'
 import { Table, Tag, Tooltip, Statistic, Empty, message } from 'antd'
 import PerfectScrollbar from 'react-perfect-scrollbar'
@@ -33,6 +34,7 @@ const DailyPositionsView = ({
   onViewTrade,
   keyboardEnabled = true,
 }) => {
+  const { mask } = usePrivacy()
   const [expandedRowKeys, setExpandedRowKeys] = useState([])
   const [focusedRowKey, setFocusedRowKey] = useState(null)
 
@@ -179,7 +181,7 @@ const DailyPositionsView = ({
       key: 'shares',
       width: 90,
       align: 'right',
-      render: (v) => v.toLocaleString(),
+      render: (v) => mask(v.toLocaleString()),
     },
     {
       title: '價格',
@@ -187,7 +189,7 @@ const DailyPositionsView = ({
       key: 'price',
       width: 90,
       align: 'right',
-      render: (v) => `$${v}`,
+      render: (v) => mask(`$${v}`),
     },
     {
       title: '金額',
@@ -195,7 +197,7 @@ const DailyPositionsView = ({
       key: 'amount',
       width: 110,
       align: 'right',
-      render: (v) => `$${fmtAmount(v)}`,
+      render: (v) => mask(`$${fmtAmount(v)}`),
     },
     {
       title: '策略',
@@ -301,7 +303,7 @@ const DailyPositionsView = ({
       key: 'buyAmount',
       width: 130,
       align: 'right',
-      render: (v) => (v > 0 ? `$${fmtAmount(v)}` : '-'),
+      render: (v) => (v > 0 ? mask(`$${fmtAmount(v)}`) : '-'),
     },
     {
       title: '賣出金額',
@@ -309,7 +311,7 @@ const DailyPositionsView = ({
       key: 'sellAmount',
       width: 130,
       align: 'right',
-      render: (v) => (v > 0 ? `$${fmtAmount(v)}` : '-'),
+      render: (v) => (v > 0 ? mask(`$${fmtAmount(v)}`) : '-'),
     },
     {
       title: '淨現金流',
@@ -319,7 +321,7 @@ const DailyPositionsView = ({
       align: 'right',
       render: (v) => (
         <span style={{ color: pnlColor(v), fontWeight: 500 }}>
-          {v > 0 ? '+' : ''}${fmtAmount(v)}
+          {mask(`${v > 0 ? '+' : ''}$${fmtAmount(v)}`)}
         </span>
       ),
     },
@@ -331,7 +333,7 @@ const DailyPositionsView = ({
       align: 'right',
       render: (_, r) => {
         const total = (r.totalFee || 0) + (r.totalTax || 0)
-        return total > 0 ? <span style={{ color: '#999' }}>${fmtAmount(total)}</span> : '-'
+        return total > 0 ? <span style={{ color: '#999' }}>{mask(`$${fmtAmount(total)}`)}</span> : '-'
       },
     },
   ]
@@ -381,21 +383,21 @@ const DailyPositionsView = ({
         />
         <Statistic
           title='本頁總買進'
-          value={pageBuyTotal}
+          value={mask(pageBuyTotal)}
           precision={0}
           valueStyle={{ color: CLR_DOWN }}
           className='useBaseline gap-sm flex-1'
         />
         <Statistic
           title='本頁總賣出'
-          value={pageSellTotal}
+          value={mask(pageSellTotal)}
           precision={0}
           valueStyle={{ color: CLR_UP }}
           className='useBaseline gap-sm flex-1'
         />
         <Statistic
           title='本頁淨現金流'
-          value={pageNetTotal}
+          value={mask(pageNetTotal)}
           precision={0}
           valueStyle={{ color: pnlColor(pageNetTotal) }}
           className='useBaseline gap-sm flex-1'

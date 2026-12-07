@@ -1,3 +1,4 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useState, useEffect } from 'react'
 import { Drawer, Descriptions, Tag, Button, Space, Popconfirm, Row, Col, Tabs, Form, Input, InputNumber, Select, Table, Empty, Spin, theme } from 'antd'
 import { EditOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons'
@@ -25,6 +26,7 @@ const StrategyDrawer = ({
   onDelete,
   loading = false,
 }) => {
+  const { mask } = usePrivacy()
   const [form] = Form.useForm()
   const [activeTab, setActiveTab] = useState('performance')
   const { token } = theme.useToken()
@@ -119,7 +121,7 @@ const StrategyDrawer = ({
         const isProfit = profitLoss > 0
         return (
           <span style={{ color: isProfit ? '#52c41a' : '#ff4d4f', fontWeight: 'bold' }}>
-            {isProfit ? '+' : ''}{profitLoss.toLocaleString()}
+            {mask(`${isProfit ? '+' : ''}${profitLoss.toLocaleString()}`)}
           </span>
         )
       },
@@ -450,7 +452,7 @@ const StrategyDrawer = ({
                               fontSize: '16px'
                             }}>
                               {strategyData.stats?.totalProfitLoss !== null && strategyData.stats?.totalProfitLoss !== undefined
-                                ? strategyData.stats.totalProfitLoss.toLocaleString('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 })
+                                ? mask(strategyData.stats.totalProfitLoss.toLocaleString('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }))
                                 : '$0'}
                             </span>
                           </Descriptions.Item>
