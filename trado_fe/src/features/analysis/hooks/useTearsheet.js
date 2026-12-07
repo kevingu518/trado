@@ -5,9 +5,11 @@ import dayjs from 'dayjs'
 import { analysisService } from '../services/analysis'
 
 export const RANGE_OPTIONS = [
-  { label: '全部', value: 'all' },
-  { label: '近一年', value: '1y' },
+  { label: '本月', value: 'month' },
+  { label: '近三個月', value: '3m' },
   { label: '今年', value: 'ytd' },
+  { label: '近一年', value: '1y' },
+  { label: '全部', value: 'all' },
 ]
 
 export const BENCHMARK_OPTIONS = [
@@ -16,7 +18,9 @@ export const BENCHMARK_OPTIONS = [
 ]
 
 /** 區間選項 → from；all 代表不設限（後端從帳號第一筆活動起算） */
-const rangeToFrom = (range) => {
+export const rangeToFrom = (range) => {
+  if (range === 'month') return dayjs().startOf('month').format('YYYY-MM-DD')
+  if (range === '3m') return dayjs().subtract(3, 'month').format('YYYY-MM-DD')
   if (range === '1y') return dayjs().subtract(1, 'year').format('YYYY-MM-DD')
   if (range === 'ytd') return dayjs().startOf('year').format('YYYY-MM-DD')
   return undefined
@@ -63,9 +67,7 @@ const buildHeatmap = (monthly) => {
   })
 }
 
-export const useTearsheet = () => {
-  const [range, setRange] = useState('all')
-  const [benchmark, setBenchmark] = useState('TAIEX')
+export const useTearsheet = (range, benchmark) => {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -134,10 +136,6 @@ export const useTearsheet = () => {
   const heatmap = useMemo(() => buildHeatmap(data?.monthly || []), [data])
 
   return {
-    range,
-    setRange,
-    benchmark,
-    setBenchmark,
     loading,
     data,
     equityData,

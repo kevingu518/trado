@@ -8,5 +8,7 @@ const router = express.Router();
 router.use(authenticate);
 
 router.get('/tearsheet', asyncHandler(analysisController.getTearsheet));
+router.get('/diagnostics', asyncHandler(analysisController.getDiagnostics));
+router.get('/discipline', asyncHandler(analysisController.getDiscipline));
 
 export default router;

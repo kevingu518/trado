@@ -220,6 +220,7 @@ class AnalysisService {
         excessReturn: metrics.excessReturn,
         volatility: metrics.volatility,
         maxDrawdown: metrics.maxDrawdown,
+        assetMaxDrawdown: metrics.assetMaxDrawdown,
         sharpe: metrics.sharpe,
         sortino: metrics.sortino,
         calmar: metrics.calmar,

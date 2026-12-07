@@ -1,4 +1,5 @@
 import AnalysisService from '../services/AnalysisService.js';
+import TradeDiagnosticsService from '../services/TradeDiagnosticsService.js';
 import { DEFAULT_BENCHMARK, isBenchmark } from '../utils/benchmarks.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -16,6 +17,22 @@ const analysisController = {
       from: cleanDate(from),
       to: cleanDate(to),
       benchmark: bench,
+    });
+    res.json({ success: true, data });
+  },
+
+  async getDiscipline(req, res) {
+    const data = await TradeDiagnosticsService.getDiscipline(req.user.id, {
+      from: cleanDate(req.query.from),
+      to: cleanDate(req.query.to),
+    });
+    res.json({ success: true, data });
+  },
+
+  async getDiagnostics(req, res) {
+    const data = await TradeDiagnosticsService.getDiagnostics(req.user.id, {
+      from: cleanDate(req.query.from),
+      to: cleanDate(req.query.to),
     });
     res.json({ success: true, data });
   },

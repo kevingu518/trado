@@ -11,7 +11,6 @@ import {
   ContainerOutlined,
   HighlightOutlined,
   TagsOutlined,
-  AlertOutlined,
 } from '@ant-design/icons';
 import { FaRegUser } from "react-icons/fa";
 import { logout } from '../api/api_user';
@@ -35,18 +34,13 @@ const buildMenuItems = (unackedCount) => [
     label: '儀表板',
   },
   {
-    key: '9',
+    key: '8',
     icon: (
       <Badge count={unackedCount} size="small" offset={[6, -2]} overflowCount={99}>
-        <AlertOutlined />
+        <LineChartOutlined />
       </Badge>
     ),
-    label: '風險',
-  },
-  {
-    key: '8',
-    icon: <LineChartOutlined />,
-    label: '分析',
+    label: '風險與績效',
   },
   {
     key: '1',
@@ -78,7 +72,6 @@ const pathToKeyMap = {
   '/stock-categories': '7',
   '/settings': '4',
   '/analysis': '8',
-  '/risk': '9',
 };
 
 // 選單 key 到路由的映射
@@ -89,7 +82,6 @@ const keyToPathMap = {
   '7': '/stock-categories',
   '4': '/settings',
   '8': '/analysis',
-  '9': '/risk',
 };
 
 const MainLayoutInner = () => {
@@ -235,7 +227,7 @@ const MainLayoutInner = () => {
   )
 }
 
-// 警示資料由側欄紅點、儀表板摘要條、風險中心頁共用，統一在這裡載入
+// 警示資料由側欄紅點、儀表板摘要條、持倉風險分頁共用，統一在這裡載入
 const MainLayout = () => (
   <RiskAlertsProvider>
     <MainLayoutInner />

@@ -245,7 +245,6 @@ const RiskCenter = () => {
       {/* 標題列：版面比照交易紀錄，左標題＋切換、右操作 */}
       <div className="RiskCenter-header">
         <div className="RiskCenter-header-title">
-          <span className="text-title font-serif">風險中心</span>
           <Segmented
             className="risk-segmented font-serif"
             value={filter}

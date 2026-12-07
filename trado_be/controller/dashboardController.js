@@ -4,10 +4,14 @@ import { DEFAULT_BENCHMARK, isBenchmark } from '../utils/benchmarks.js';
 
 const dashboardController = {
   async getDashboard(req, res) {
-    const { period = 'month', benchmark } = req.query;
+    const { from, benchmark } = req.query;
     // 只接受白名單裡的基準，避免把任意字串帶進查價
     const bench = isBenchmark(benchmark) ? benchmark : DEFAULT_BENCHMARK;
-    const data = await DashboardService.getDashboardData(req.user.id, period, bench);
+    const data = await DashboardService.getDashboardData(
+      req.user.id,
+      /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : undefined,
+      bench,
+    );
     res.json({ success: true, data });
   },
 

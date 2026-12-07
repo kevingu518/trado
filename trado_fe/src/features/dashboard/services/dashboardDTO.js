@@ -9,23 +9,6 @@
 
 const toNumber = (v) => (v != null ? Number(v) : null);
 
-export const transformAccount = (data) => {
-  if (!data) return null;
-  return {
-    totalAssets: toNumber(data.totalAssets) || 0,
-    cashLevel: toNumber(data.cashLevel) || 0,
-    positionValue: toNumber(data.positionValue),
-    costValue: toNumber(data.costValue),
-    openPositions: data.openPositions || 0,
-    longCount: data.longCount || 0,
-    shortCount: data.shortCount || 0,
-    unrealizedPnL: toNumber(data.unrealizedPnL),
-    assetTrend: data.assetTrend || [],
-    missingPriceSymbols: data.missingPriceSymbols || [],
-    positions: data.positions || [],
-  };
-};
-
 export const transformPerformance = (data) => {
   if (!data) return null;
   return {
@@ -93,52 +76,14 @@ export const transformRisk = (data) => {
   };
 };
 
-export const transformStrategies = (data) => {  if (!Array.isArray(data)) return [];
-  return data.map(s => ({
-    name: s.name,
-    pnl: s.pnl || 0,
-    winRate: toNumber(s.winRate) || 0,
-    rrRatio: toNumber(s.rrRatio) || 0,
-    trades: s.trades || 0,
-  }));
-};
-
-export const transformTrades = (data) => {
-  if (!Array.isArray(data)) return [];
-  return data.map(t => ({
-    date: t.date,
-    symbol: t.symbol,
-    pnl: t.pnl || 0,
-    direction: t.direction,
-    marketIndex: toNumber(t.marketIndex),
-  }));
-};
-
-export const transformDiscipline = (data) => {
-  if (!data) return null;
-  return {
-    avgRating: toNumber(data.avgRating) || 0,
-    totalReviewed: data.totalReviewed || 0,
-    totalTrades: data.totalTrades || 0,
-    disciplinePass: data.disciplinePass || 0,
-    disciplineFail: data.disciplineFail || 0,
-    emotions: data.emotions || [],
-    errors: data.errors || [],
-  };
-};
-
 export const transformDashboard = (data) => ({
-  account: transformAccount(data.account),
   performance: transformPerformance(data.performance),
-  strategies: transformStrategies(data.strategies),
-  trades: transformTrades(data.trades),
-  discipline: transformDiscipline(data.discipline),
 });
 
 /* ────────────────────────────────────────────────────────────
  * 首屏總覽（TD-118）
  *
- * 這裡跟上面的 transformAccount 不同：null 一律保留 null。
+ * null 一律保留 null。
  * 首屏的每一格都是「算得出來才有意義」，把 null 補成 0 會讓
  * 新帳號看起來像「今天賠了 0 元、風險 0%」，那是錯的訊息。
  * ──────────────────────────────────────────────────────────── */

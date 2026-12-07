@@ -81,7 +81,7 @@ const RiskOverviewCard = ({ overview }) => {
       ? `受「${bindingLabel}」限制${risk.budgetUsage > 1 ? ' · 已超出預算' : ''}`
       : '資料不足，無法計算'
 
-  const go = () => navigate('/risk')
+  const go = () => navigate('/analysis?tab=risk')
 
   return (
     <Card
@@ -111,7 +111,7 @@ const RiskOverviewCard = ({ overview }) => {
           </span>
           <span className="text-hint">{heroSub}</span>
         </div>
-        <span className="risk-hero-link text-hint">風險中心 →</span>
+        <span className="risk-hero-link text-hint">持倉風險 →</span>
       </div>
 
       <div className="budget-list">

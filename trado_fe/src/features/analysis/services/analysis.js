@@ -1,4 +1,4 @@
-import { getTearsheetApi } from '@api/api_analysis';
+import { getTearsheetApi, getDiagnosticsApi, getDisciplineApi } from '@api/api_analysis';
 import { transformTearsheet } from './analysisDTO';
 
 export const analysisService = {
@@ -12,5 +12,14 @@ export const analysisService = {
   async fetchTearsheet({ from, to, benchmark } = {}) {
     const data = await getTearsheetApi({ from, to, benchmark });
     return transformTearsheet(data);
+  },
+
+  /** 後端回應已是畫面需要的形狀（金額為整數、比率為小數、算不出來為 null），不另做 DTO */
+  fetchDiagnostics({ from, to } = {}) {
+    return getDiagnosticsApi({ from, to });
+  },
+
+  fetchDiscipline({ from, to } = {}) {
+    return getDisciplineApi({ from, to });
   },
 };

@@ -4,15 +4,7 @@ import { Line } from '@ant-design/plots'
 import { useTheme } from '../../../contexts/ThemeContext'
 import { fmtPct } from '../hooks/useDashboard'
 import { BENCHMARK_LABELS } from './format'
-
-const PERIOD_OPTIONS = [
-  { label: '本月', value: 'month' },
-  { label: 'Q1', value: 'q1' },
-  { label: 'Q2', value: 'q2' },
-  { label: 'Q3', value: 'q3' },
-  { label: 'Q4', value: 'q4' },
-  { label: '今年', value: 'year' },
-]
+import { RANGE_OPTIONS } from '../../analysis/hooks/useTearsheet'
 
 const fmtDay = (v) => {
   const d = new Date(v)
@@ -35,7 +27,7 @@ const Metric = ({ label, value, color, hint }) => (
  * 圖與指標都是比率，金額遮罩開啟時可以照常顯示。
  * 指標為 null 代表樣本不足，顯示「—」而不是 0。
  */
-const PerformanceTrendCard = ({ perf, perfDiff, curve, periodRange, onPeriodChange, loading }) => {
+const PerformanceTrendCard = ({ perf, perfDiff, curve, periodRange, onPeriodChange, loading, onOpen }) => {
   const { theme } = useTheme()
   const { token } = antdTheme.useToken()
 
@@ -46,14 +38,18 @@ const PerformanceTrendCard = ({ perf, perfDiff, curve, periodRange, onPeriodChan
 
   const pct = (v) => (v != null ? fmtPct(v) : '—')
   const benchmarkLabel = BENCHMARK_LABELS[perf?.benchmark] || '基準'
-  const shortSample = perf ? `（目前 ${perf.observations} 個交易日）` : ''
 
   return (
     <Card
-      className="dashboard-section-card overview-card"
+      className="dashboard-section-card overview-card trend-card"
+      hoverable
+      onClick={onOpen}
       title={<span className="text-subtitle">績效走勢</span>}
       extra={
-        <Segmented size="small" value={periodRange} onChange={onPeriodChange} options={PERIOD_OPTIONS} />
+        // 切換區間不該觸發整張卡的跳頁
+        <span onClick={(e) => e.stopPropagation()}>
+          <Segmented size="small" value={periodRange} onChange={onPeriodChange} options={RANGE_OPTIONS} />
+        </span>
       }
       styles={{ body: { padding: '14px 16px 16px' } }}
     >
@@ -61,17 +57,6 @@ const PerformanceTrendCard = ({ perf, perfDiff, curve, periodRange, onPeriodChan
         <div className="overview-stat-grid overview-stat-grid--trend">
           <Metric label="期間報酬（TWR）" value={pct(perf?.myReturn)} color={pnlColor(perf?.myReturn)} hint="時間加權報酬率，已排除出入金" />
           <Metric label={`超額（vs ${benchmarkLabel}）`} value={pct(perfDiff)} color={pnlColor(perfDiff)} hint="期間報酬 − 基準報酬" />
-          <Metric
-            label="最大回撤"
-            value={perf?.maxDrawdown != null ? `${perf.maxDrawdown.toFixed(1)}%` : '—'}
-            color={pnlColor(perf?.maxDrawdown)}
-            hint="以 TWR 淨值指數計算"
-          />
-          <Metric
-            label="Sharpe"
-            value={perf?.sharpe != null ? perf.sharpe.toFixed(2) : '—'}
-            hint={perf?.sharpe != null ? '年化，無風險利率 1.5%' : `樣本不足不計算${shortSample}`}
-          />
         </div>
 
         {curve.length > 0 ? (

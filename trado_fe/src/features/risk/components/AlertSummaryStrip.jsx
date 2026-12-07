@@ -17,7 +17,7 @@ const AlertSummaryStrip = () => {
 
   if (!loaded || alerts.length === 0) return null
 
-  const go = () => navigate('/risk')
+  const go = () => navigate('/analysis?tab=risk')
 
   return (
     <div

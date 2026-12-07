@@ -7,3 +7,11 @@ import request from './request';
  */
 export const getTearsheetApi = (params = {}) =>
   request.get('/analysis/tearsheet', { params });
+
+/** 交易診斷：成本侵蝕、單筆損益點、策略 × 持有天數矩陣 */
+export const getDiagnosticsApi = (params = {}) =>
+  request.get('/analysis/diagnostics', { params });
+
+/** 紀律追蹤 */
+export const getDisciplineApi = (params = {}) =>
+  request.get('/analysis/discipline', { params });

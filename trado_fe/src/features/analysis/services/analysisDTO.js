@@ -19,6 +19,7 @@ const transformMetrics = (m = {}) => ({
   excessReturn: num(m.excessReturn),
   volatility: num(m.volatility),
   maxDrawdown: num(m.maxDrawdown),
+  assetMaxDrawdown: num(m.assetMaxDrawdown),
   sharpe: num(m.sharpe),
   sortino: num(m.sortino),
   calmar: num(m.calmar),

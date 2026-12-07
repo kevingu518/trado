@@ -50,65 +50,59 @@ const wilsonInterval = (k, n, z = 1.96) => {
 // 少於這個交易筆數，勝率與盈虧比的信賴區間會太寬，前端標示為小樣本
 const MIN_TRADES_FOR_CONFIDENCE = 30;
 
+/** 單筆交易品質統計；儀表板與交易診斷共用，兩邊口徑才一致 */
+export const tradeStats = (pnls) => {
+  const myPnL = pnls.reduce((a, b) => a + b, 0);
+  const tradeCount = pnls.length;
+  const avgPnl = tradeCount > 0 ? Math.round(myPnL / tradeCount) : 0;
+
+  const wins = pnls.filter((p) => p > 0);
+  const losses = pnls.filter((p) => p < 0);
+  const winRate = tradeCount > 0 ? (wins.length / tradeCount) * 100 : 0;
+
+  const avgWin = wins.length > 0 ? wins.reduce((a, b) => a + b, 0) / wins.length : 0;
+  const avgLoss =
+    losses.length > 0 ? Math.abs(losses.reduce((a, b) => a + b, 0) / losses.length) : 0;
+  const rrRatio = avgLoss > 0 ? Number((avgWin / avgLoss).toFixed(2)) : 0;
+
+  // 獲利因子 = 總獲利 / 總虧損（金額加總，不是筆數加總）
+  const grossProfit = wins.reduce((a, b) => a + b, 0);
+  const grossLoss = Math.abs(losses.reduce((a, b) => a + b, 0));
+  const profitFactor = grossLoss > 0 ? Number((grossProfit / grossLoss).toFixed(2)) : null;
+
+  // 期望值 = 每筆交易平均會賺多少。winRate 用比例而非百分比
+  const pWin = tradeCount > 0 ? wins.length / tradeCount : 0;
+  const expectancy =
+    tradeCount > 0 ? Math.round(pWin * avgWin - (1 - pWin) * avgLoss) : null;
+
+  // 勝率本身有抽樣誤差，附上 95% Wilson 區間與樣本數
+  const winRateCi = wilsonInterval(wins.length, tradeCount);
+
+  return {
+    myPnL,
+    trades: tradeCount,
+    winRate: Number(winRate.toFixed(1)),
+    winRateCi,
+    rrRatio,
+    profitFactor,
+    expectancy,
+    avgWin: Math.round(avgWin),
+    avgLoss: Math.round(avgLoss),
+    // 樣本少於 30 筆時，勝率與盈虧比的估計不穩定，前端要標示
+    tradeSampleSufficient: tradeCount >= MIN_TRADES_FOR_CONFIDENCE,
+    minTradesForConfidence: MIN_TRADES_FOR_CONFIDENCE,
+    avgPnl,
+  };
+};
+
 class DashboardService {
   /**
    * 聚合 Dashboard 所有數據
    */
-  async getDashboardData(userId, period, benchmark = DEFAULT_BENCHMARK) {
-    const { startDate, endDate } = this._getPeriodDateRange(period);
+  async getDashboardData(userId, from, benchmark = DEFAULT_BENCHMARK) {
+    const performance = await this._getPerformance(userId, from, benchmark);
 
-    const [account, performance, strategies, trades, discipline] = await Promise.all([
-      this._getAccount(userId),
-      this._getPerformance(userId, startDate, endDate, benchmark),
-      this._getStrategies(userId, startDate, endDate),
-      this._getTrades(userId, startDate, endDate),
-      this._getDiscipline(userId, startDate, endDate),
-    ]);
-
-    return { account, performance, strategies, trades, discipline };
-  }
-
-  // ── 帳戶快照 ──────────────────────────────────────────
-
-  async _getAccount(userId) {
-    // 持倉以最新收盤價評價（純 DB 讀取；沒有收盤價的標的會列在 missingPriceSymbols）
-    const valuation = await EquityService.getValuation(userId);
-
-    const longCount = valuation.positions.filter((p) => p.direction === 'long').length;
-    const shortCount = valuation.positions.filter((p) => p.direction === 'short').length;
-
-    // 最近 7 筆快照作為 assetTrend
-    const snapshots = await prisma.balanceSnapshot.findMany({
-      where: { userId },
-      orderBy: { date: 'desc' },
-      take: 7,
-    });
-    const assetTrend = snapshots.length > 0
-      ? snapshots.reverse().map(s => s.totalAssets)
-      : null;
-
-    return {
-      totalAssets: valuation.totalAssets,
-      cashLevel: valuation.cashBalance,
-      positionValue: valuation.marketValue,
-      costValue: valuation.costValue,
-      openPositions: valuation.positions.length,
-      longCount,
-      shortCount,
-      unrealizedPnL: valuation.unrealizedPnL,
-      assetTrend,
-      missingPriceSymbols: valuation.missingPriceSymbols,
-      positions: valuation.positions.map((p) => ({
-        symbol: p.symbol,
-        name: p.symbol, // 暫無股票名稱，先用代號
-        direction: p.direction,
-        shares: p.shares,
-        avgPrice: p.avgPrice,
-        currentPrice: p.currentPrice,
-        marketValue: p.marketValue,
-        pnl: p.unrealizedPnL,
-      })),
-    };
+    return { performance };
   }
 
   // ── 績效指標 ──────────────────────────────────────────
@@ -124,9 +118,10 @@ class DashboardService {
    * 舊版把「每筆交易損益的平均 / 標準差」叫做夏普，那不是 Sharpe ratio：
    * 它沒有年化、沒有無風險利率、也沒有時間尺度，數字無法解讀。
    */
-  async _getPerformance(userId, startDate, endDate, benchmark = DEFAULT_BENCHMARK) {
-    const fromIso = startDate.toISOString().slice(0, 10);
-    const toIso = endDate.toISOString().slice(0, 10);
+  async _getPerformance(userId, from, benchmark = DEFAULT_BENCHMARK) {
+    // 與分析頁同一組參數：只給起日、迄日到今天，兩邊報酬才會一致
+    const startDate = from ? new Date(`${from}T00:00:00.000Z`) : new Date(0);
+    const endDate = new Date();
 
     const [trades, equity, risk] = await Promise.all([
       prisma.trade.findMany({
@@ -138,36 +133,11 @@ class DashboardService {
         select: { netProfitLoss: true, closedAt: true },
         orderBy: { closedAt: 'asc' },
       }),
-      EquityService.getPerformance(userId, { from: fromIso, to: toIso, benchmark }),
+      EquityService.getPerformance(userId, { from, benchmark }),
       RiskService.getRiskStats(userId, startDate, endDate),
     ]);
 
-    const pnls = trades.map((t) => t.netProfitLoss || 0);
-    const myPnL = pnls.reduce((a, b) => a + b, 0);
-    const tradeCount = trades.length;
-    const avgPnl = tradeCount > 0 ? Math.round(myPnL / tradeCount) : 0;
-
-    const wins = pnls.filter((p) => p > 0);
-    const losses = pnls.filter((p) => p < 0);
-    const winRate = tradeCount > 0 ? (wins.length / tradeCount) * 100 : 0;
-
-    const avgWin = wins.length > 0 ? wins.reduce((a, b) => a + b, 0) / wins.length : 0;
-    const avgLoss =
-      losses.length > 0 ? Math.abs(losses.reduce((a, b) => a + b, 0) / losses.length) : 0;
-    const rrRatio = avgLoss > 0 ? Number((avgWin / avgLoss).toFixed(2)) : 0;
-
-    // 獲利因子 = 總獲利 / 總虧損（金額加總，不是筆數加總）
-    const grossProfit = wins.reduce((a, b) => a + b, 0);
-    const grossLoss = Math.abs(losses.reduce((a, b) => a + b, 0));
-    const profitFactor = grossLoss > 0 ? Number((grossProfit / grossLoss).toFixed(2)) : null;
-
-    // 期望值 = 每筆交易平均會賺多少。winRate 用比例而非百分比
-    const pWin = tradeCount > 0 ? wins.length / tradeCount : 0;
-    const expectancy =
-      tradeCount > 0 ? Math.round(pWin * avgWin - (1 - pWin) * avgLoss) : null;
-
-    // 勝率本身有抽樣誤差，附上 95% Wilson 區間與樣本數
-    const winRateCi = wilsonInterval(wins.length, tradeCount);
+    const stats = tradeStats(trades.map((t) => t.netProfitLoss || 0));
 
     const pct = (v) => (v == null ? null : Number((v * 100).toFixed(1)));
 
@@ -198,19 +168,7 @@ class DashboardService {
       minAnnualizedObservations: equity.minAnnualizedObservations,
 
       // ── 交易統計 ──
-      myPnL,
-      trades: tradeCount,
-      winRate: Number(winRate.toFixed(1)),
-      winRateCi,
-      rrRatio,
-      profitFactor,
-      expectancy,
-      avgWin: Math.round(avgWin),
-      avgLoss: Math.round(avgLoss),
-      // 樣本少於 30 筆時，勝率與盈虧比的估計不穩定，前端要標示
-      tradeSampleSufficient: tradeCount >= MIN_TRADES_FOR_CONFIDENCE,
-      minTradesForConfidence: MIN_TRADES_FOR_CONFIDENCE,
-      avgPnl,
+      ...stats,
 
       // ── 以風險為單位（R）──
       // 沒填停損價的交易算不出 R，這裡的樣本數可能遠小於 trades，
@@ -221,79 +179,6 @@ class DashboardService {
       series: equity.series,
       missingPriceSymbols: equity.missingPriceSymbols,
     };
-  }
-
-  // ── 策略績效 ──────────────────────────────────────────
-
-  async _getStrategies(userId, startDate, endDate) {
-    const trades = await prisma.trade.findMany({
-      where: {
-        userId,
-        status: 'closed',
-        closedAt: { gte: startDate, lte: endDate },
-      },
-      select: {
-        netProfitLoss: true,
-        strategyId: true,
-        strategy: { select: { name: true } },
-      },
-    });
-
-    // 按策略分組（包含「未分類」系統策略，舊資料 strategyId 仍為 null 時也歸到 __unassigned__）
-    const groups = {};
-    for (const t of trades) {
-      const id = t.strategyId || '__unassigned__';
-      if (!groups[id]) {
-        groups[id] = { name: t.strategy?.name || '未分類', trades: [] };
-      }
-      groups[id].trades.push(t.netProfitLoss || 0);
-    }
-
-    return Object.values(groups).map(g => {
-      const pnls = g.trades;
-      const pnl = pnls.reduce((a, b) => a + b, 0);
-      const wins = pnls.filter(p => p > 0);
-      const losses = pnls.filter(p => p < 0);
-      const winRate = pnls.length > 0 ? Math.round((wins.length / pnls.length) * 100) : 0;
-      const avgWin = wins.length > 0 ? wins.reduce((a, b) => a + b, 0) / wins.length : 0;
-      const avgLoss = losses.length > 0 ? Math.abs(losses.reduce((a, b) => a + b, 0) / losses.length) : 0;
-      const rrRatio = avgLoss > 0 ? Number((avgWin / avgLoss).toFixed(1)) : 0;
-
-      return {
-        name: g.name,
-        pnl,
-        winRate,
-        rrRatio,
-        trades: pnls.length,
-      };
-    });
-  }
-
-  // ── 交易列表 ──────────────────────────────────────────
-
-  async _getTrades(userId, startDate, endDate) {
-    const trades = await prisma.trade.findMany({
-      where: {
-        userId,
-        status: 'closed',
-        closedAt: { gte: startDate, lte: endDate },
-      },
-      select: {
-        closedAt: true,
-        symbol: true,
-        netProfitLoss: true,
-        direction: true,
-      },
-      orderBy: { closedAt: 'asc' },
-    });
-
-    return trades.map(t => ({
-      date: t.closedAt.toISOString().slice(0, 10),
-      symbol: t.symbol,
-      pnl: t.netProfitLoss || 0,
-      direction: t.direction,
-      marketIndex: null,
-    }));
   }
 
   // ── 紀律追蹤 ──────────────────────────────────────────
@@ -377,25 +262,6 @@ class DashboardService {
       emotions,
       errors,
     };
-  }
-
-  // ── 時間範圍工具 ──────────────────────────────────────
-
-  _getPeriodDateRange(period) {
-    const now = new Date();
-    const year = now.getFullYear();
-
-    const ranges = {
-      month: [new Date(year, now.getMonth(), 1), new Date(year, now.getMonth() + 1, 0, 23, 59, 59, 999)],
-      q1: [new Date(year, 0, 1), new Date(year, 2, 31, 23, 59, 59, 999)],
-      q2: [new Date(year, 3, 1), new Date(year, 5, 30, 23, 59, 59, 999)],
-      q3: [new Date(year, 6, 1), new Date(year, 8, 30, 23, 59, 59, 999)],
-      q4: [new Date(year, 9, 1), new Date(year, 11, 31, 23, 59, 59, 999)],
-      year: [new Date(year, 0, 1), new Date(year, 11, 31, 23, 59, 59, 999)],
-    };
-
-    const [startDate, endDate] = ranges[period] || ranges.month;
-    return { startDate, endDate };
   }
 }
 

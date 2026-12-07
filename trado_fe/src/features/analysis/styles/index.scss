@@ -23,7 +23,8 @@
     flex-wrap: wrap;
   }
 
-  &-body {
+  &-body,
+  .analysis-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
@@ -35,7 +36,7 @@
   }
 
   // ── 卡片 ────────────────────────────────────────
-  &-card {
+  .analysis-card {
     &.ant-card {
       border-radius: 8px !important;
       border: 1px solid var(--border-color);
@@ -56,53 +57,53 @@
   }
 
   // ── 指標格 ──────────────────────────────────────
-  &-kpi-grid {
+  .analysis-kpi-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 14px 12px;
   }
 
-  &-kpi-item {
+  .analysis-kpi-item {
     display: flex;
     flex-direction: column;
     gap: 4px;
     min-width: 0;
   }
 
-  &-kpi-value {
+  .analysis-kpi-value {
     font-size: 20px;
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
   }
 
   // ── 圖表 ────────────────────────────────────────
-  &-curve {
+  .analysis-curve {
     width: 100%;
   }
 
   // 滾動指標三張圖：夠寬時並排，窄時自動疊成一欄
-  &-rolling-grid {
+  .analysis-rolling-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 16px;
   }
 
   // ── 月報酬熱圖 ──────────────────────────────────
-  &-heatmap {
+  .analysis-heatmap {
     display: flex;
     flex-direction: column;
     gap: 4px;
     overflow-x: auto;
   }
 
-  &-heatmap-row {
+  .analysis-heatmap-row {
     display: grid;
     grid-template-columns: 48px repeat(12, minmax(46px, 1fr)) 72px;
     gap: 4px;
     align-items: center;
   }
 
-  &-heatmap-head {
+  .analysis-heatmap-head {
     .hm-cell {
       font-size: 12px;
       color: var(--text-secondary);
@@ -136,5 +137,231 @@
 
   .hm-total {
     font-weight: 600;
+  }
+}
+
+// ── 交易診斷 ──────────────────────────────────────
+.Analysis {
+  &-wide {
+    grid-column: 1 / -1;
+  }
+
+  // 14 個指標排成兩列各 7 個；窄螢幕退回自動換行
+  @media (min-width: 1200px) {
+    .analysis-kpi-grid--overview {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+  }
+
+  &-matrix {
+    overflow-x: auto;
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      text-align: center;
+      white-space: nowrap;
+
+      &:first-child {
+        text-align: left;
+      }
+    }
+
+    td {
+      text-align: center;
+      padding: 6px 8px;
+      border-radius: 4px;
+      min-width: 88px;
+    }
+  }
+}
+
+// ── 自儀表板移入的區塊 ──────────────────────────
+.Analysis {
+  // ── 紀律追蹤 ─────────────────────────────────────
+  .discipline-col {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .discipline-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .discipline-rating-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .discipline-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .discipline-bar {
+    flex: 1;
+    display: flex;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    gap: 2px;
+
+    .discipline-bar-pass,
+    .discipline-bar-fail {
+      border-radius: 3px;
+    }
+  }
+
+  .emotion-bar-wrap {
+    display: flex;
+    align-items: center;
+  }
+
+  .emotion-bar {
+    flex: 1;
+    display: flex;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    gap: 2px;
+
+    .emotion-bar-seg {
+      border-radius: 3px;
+    }
+  }
+
+  .emotion-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 6px;
+  }
+
+  .emotion-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .emotion-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .error-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 2px;
+  }
+
+  .error-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+
+  .error-label {
+    color: var(--text-secondary);
+  }
+
+  .error-count {
+    font-size: 12px;
+  }
+
+  .perf-kpi-row {
+    display: flex;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .perf-kpi-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    & + & {
+      padding-left: 12px;
+      border-left: 1px solid var(--border-color);
+    }
+  }
+
+  .perf-kpi-value {
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  // ── 風險單位（R）────────────────────────────────────
+  .risk-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    padding: 20px 0 24px;
+  }
+
+  .risk-dist {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .card-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .mc-unit {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-secondary);
+    margin-left: 2px;
+  }
+
+  .empty-hint {
+    text-align: center;
+    padding: 40px 0;
+    font-size: 14px;
+  }
+
+  // 持倉風險分頁沿用原風險中心版面，外層留白由本頁提供
+  .RiskCenter {
+    padding: 0;
+  }
+
+  @media (max-width: 900px) {
+    .perf-kpi-row {
+      flex-wrap: wrap;
+      gap: 12px;
+
+      .perf-kpi-item {
+        flex: 0 0 calc(50% - 6px);
+        & + & { padding-left: 0; border-left: none; }
+      }
+    }
   }
 }
