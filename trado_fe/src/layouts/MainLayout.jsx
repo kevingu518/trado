@@ -11,6 +11,7 @@ import {
   ContainerOutlined,
   HighlightOutlined,
   TagsOutlined,
+  ReadOutlined,
 } from '@ant-design/icons';
 import { FaRegUser } from "react-icons/fa";
 import { logout } from '../api/api_user';
@@ -43,6 +44,11 @@ const buildMenuItems = (unackedCount) => [
     label: '風險與績效',
   },
   {
+    key: '10',
+    icon: <ReadOutlined />,
+    label: '盤後',
+  },
+  {
     key: '1',
     icon: <HighlightOutlined />,
     label: '交易紀錄',
@@ -72,6 +78,7 @@ const pathToKeyMap = {
   '/stock-categories': '7',
   '/settings': '4',
   '/analysis': '8',
+  '/journal': '10',
 };
 
 // 選單 key 到路由的映射
@@ -82,6 +89,7 @@ const keyToPathMap = {
   '7': '/stock-categories',
   '4': '/settings',
   '8': '/analysis',
+  '10': '/journal',
 };
 
 const MainLayoutInner = () => {
