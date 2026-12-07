@@ -2,6 +2,10 @@ import prisma from '../config/database.js';
 import { AppError } from '../errors/index.js';
 import { FEE_RATE, MIN_FEE, TAX_RATE, DAY_TRADE_TAX_RATE } from '../utils/feeCalculator.js';
 import EquityService from './EquityService.js';
+import { DEFAULT_BENCHMARK } from '../utils/benchmarks.js';
+
+const todayTaipeiIso = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
 
 class AccountService {
   /**
@@ -180,7 +184,21 @@ class AccountService {
    * 為所有活躍用戶建立每日快照（定時任務用）
    */
   async createDailySnapshotsForAllUsers() {
-    const today = new Date();
+    const todayIso = todayTaipeiIso();
+    const today = new Date(`${todayIso}T00:00:00.000Z`);
+
+    // 休市日（或抓價 job 還沒寫入今天收盤價）不寫快照：
+    // 寫了會變成一筆「今天沒有變動」的假紀錄，把資產曲線壓平
+    const benchmark = await prisma.stockPrice.findUnique({
+      where: {
+        symbol_date: { symbol: DEFAULT_BENCHMARK, date: today },
+      },
+      select: { close: true },
+    });
+    if (!benchmark) {
+      console.log(`[SnapshotJob] ${todayIso} 無 ${DEFAULT_BENCHMARK} 收盤價（休市或抓價未完成），跳過快照`);
+      return;
+    }
 
     // 找所有有出入金記錄或有交易的用戶
     const userIds = await prisma.$queryRaw`

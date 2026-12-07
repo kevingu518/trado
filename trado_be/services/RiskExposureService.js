@@ -65,11 +65,16 @@ const computeBeta = (benchPoints, closes, minObservations) => {
 
 class RiskExposureService {
   /**
+   * @param {Object} [options]
+   * @param {string|null} [options.accountId] 多帳號（TD-113）預留
+   * @param {Object} [options.thresholds] 覆寫門檻（來自 RiskBudgetService）
    * @returns {Promise<Object>} 曝險快照（見 build 註解）
    */
-  async getExposure(userId, { accountId = null } = {}) {
+  async getExposure(userId, { accountId = null, thresholds } = {}) {
     // accountId 先收下不使用：多帳號（TD-113）接上後只要在這裡加 where 條件
     const accountFilter = accountId ? { accountId } : {};
+    // 門檻一律走這一份：預設值與使用者設定都是同一個介面
+    const limits = { ...RISK_THRESHOLDS, ...(thresholds || {}) };
 
     const trades = await prisma.trade.findMany({
       where: { userId, status: 'open', ...accountFilter },
@@ -159,8 +164,8 @@ class RiskExposureService {
     }
 
     // ── beta：60 個交易日日報酬 vs TAIEX ──
-    const betaWindow = RISK_THRESHOLDS.betaLookbackDays;
-    const betaMin = RISK_THRESHOLDS.betaMinObservations;
+    const betaWindow = limits.betaLookbackDays;
+    const betaMin = limits.betaMinObservations;
     const endIso = marketIso || toIso(new Date());
     const startDate = new Date(`${endIso}T00:00:00.000Z`);
     // 往回 120 個日曆日，足以涵蓋 60 個交易日（週末與連假）
@@ -311,7 +316,7 @@ class RiskExposureService {
       stopRisk,
       sectors,
       noStopPositions,
-      thresholds: RISK_THRESHOLDS,
+      thresholds: limits,
     });
 
     return {
@@ -330,7 +335,7 @@ class RiskExposureService {
       positions: positions.sort((a, b) => Math.abs(b.marketValue) - Math.abs(a.marketValue)),
       noStopPositions,
       suggestions,
-      thresholds: RISK_THRESHOLDS,
+      thresholds: limits,
     };
   }
 

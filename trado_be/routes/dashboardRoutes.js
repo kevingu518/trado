@@ -8,5 +8,6 @@ const router = express.Router();
 router.use(authenticate);
 
 router.get('/', asyncHandler(dashboardController.getDashboard));
+router.get('/overview', asyncHandler(dashboardController.getOverview));
 
 export default router;

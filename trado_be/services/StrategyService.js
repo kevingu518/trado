@@ -328,12 +328,16 @@ class StrategyService {
       }
     }
 
+    // 這三個欄位在 DB 是 Decimal(5,2)（上限 999.99）。平均虧損很小時風險報酬比、
+    // 累積獲利很小的早期回撤都可能遠超上限，不夾住會讓整筆快照寫入失敗。
+    const clamp = (v) => Math.max(-999.99, Math.min(999.99, v));
+
     return {
       totalProfitLoss,
-      winRate: winRate !== null ? Number(winRate.toFixed(2)) : null,
-      riskRewardRatio: riskRewardRatio !== null ? Number(riskRewardRatio.toFixed(2)) : null,
+      winRate: winRate !== null ? Number(clamp(winRate).toFixed(2)) : null,
+      riskRewardRatio: riskRewardRatio !== null ? Number(clamp(riskRewardRatio).toFixed(2)) : null,
       avgHoldingDuration: avgHoldingDuration !== null ? Number(avgHoldingDuration.toFixed(1)) : null,
-      maxDrawdown: maxDrawdown !== 0 ? Number(maxDrawdown.toFixed(2)) : null,
+      maxDrawdown: maxDrawdown !== 0 ? Number(clamp(maxDrawdown).toFixed(2)) : null,
       totalTrades: trades.length,
       winningTrades: winningTrades.length,
       losingTrades: losingTrades.length,
