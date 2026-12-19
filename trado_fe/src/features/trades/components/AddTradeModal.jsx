@@ -5,6 +5,9 @@ import { PlusOutlined, EditOutlined, QuestionCircleOutlined } from '@ant-design/
 import dayjs from 'dayjs'
 import { useStrategies } from '@/features/strategies/hooks/useStrategies'
 import CategoryTag from '@/features/stockCategories/components/CategoryTag'
+import PreTradeCheckCard from './PreTradeCheckCard'
+import confirmPreTradeViolations from './confirmPreTradeViolations'
+import { usePreTradeCheck } from '../hooks/usePreTradeCheck'
 
 const { Option } = Select
 
@@ -28,6 +31,9 @@ const AddTradeModal = ({
   const [withPosition, setWithPosition] = useState(true)
   const withDeposit = Form.useWatch('withDeposit', form)
   const positionShares = Form.useWatch('positionShares', form)
+  const directionValue = Form.useWatch('direction', form)
+  const positionStopLoss = Form.useWatch('positionStopLoss', form)
+  const strategyValue = Form.useWatch('strategy', form)
   const positionPrice = Form.useWatch('positionPrice', form)
   const symbolValue = Form.useWatch('symbol', form)
 
@@ -56,6 +62,18 @@ const AddTradeModal = ({
   const systemStrategyId = useMemo(() => {
     return strategiesData?.list?.find(s => s.isSystem)?.id || null
   }, [strategiesData])
+
+  // 下單前檢查：只有「新增交易 + 同時建立倉位」才有試算所需的股數與價格
+  const checkParams = {
+    symbol: symbolValue && symbolValue.length === 4 ? symbolValue : '',
+    direction: directionValue,
+    shares: positionShares,
+    price: positionPrice,
+    stopLoss: positionStopLoss,
+    strategyId: strategyValue,
+  }
+  const preTradeEnabled = visible && !isEditMode && withPosition
+  const preTrade = usePreTradeCheck(checkParams, preTradeEnabled)
 
   // symbol 變動時，自動帶入既有族群歸類
   useEffect(() => {
@@ -158,6 +176,22 @@ const AddTradeModal = ({
       const values = isEditMode
         ? await form.validateFields().catch(() => form.getFieldsValue()) // 編輯模式：即使驗證失敗也取得表單值
         : await form.validateFields() // 新增模式：嚴格驗證
+
+      // 下單前檢查：有違規才打斷，使用者可選擇仍要送出（檢查失敗不阻擋）
+      if (!isEditMode && withPosition) {
+        const fresh = await preTrade.checkNow({
+          symbol: values.symbol,
+          direction: values.direction,
+          shares: values.positionShares,
+          price: values.positionPrice,
+          stopLoss: values.positionStopLoss,
+          strategyId: values.strategy,
+        })
+        if (fresh?.overall === 'violation') {
+          const proceed = await confirmPreTradeViolations(fresh)
+          if (!proceed) return
+        }
+      }
 
       // 策略 id 是 UUID（字串）；若清空則送 null（後端會自動導向系統「未分類」策略）
       const strategyIdValue = values.strategy || null
@@ -450,6 +484,12 @@ const AddTradeModal = ({
                 />
               </Form.Item>
             </div>
+
+            <PreTradeCheckCard
+              {...preTrade}
+              ready={preTrade.ready}
+              onApplyShares={(n) => form.setFieldsValue({ positionShares: n })}
+            />
 
             <div className={`deposit-block ${withDeposit ? 'is-expanded' : ''}`}>
               <Form.Item

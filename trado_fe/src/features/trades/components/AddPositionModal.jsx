@@ -3,6 +3,9 @@ import React, { useEffect } from 'react'
 import { Modal, Form, Input, DatePicker, InputNumber, Button, Space, message, Segmented } from 'antd'
 import dayjs from 'dayjs'
 import { PlusOutlined } from '@ant-design/icons'
+import PreTradeCheckCard from './PreTradeCheckCard'
+import confirmPreTradeViolations from './confirmPreTradeViolations'
+import { usePreTradeCheck } from '../hooks/usePreTradeCheck'
 import '../styles/AddPositionModal.scss'
 
 const AddPositionModal = ({ 
@@ -12,6 +15,27 @@ const AddPositionModal = ({
   selectedRecord 
 }) => {
   const [form] = Form.useForm()
+  const actionValue = Form.useWatch('action', form)
+  const sharesValue = Form.useWatch('shares', form)
+  const priceValue = Form.useWatch('price', form)
+  const stopLossValue = Form.useWatch('stopLoss', form)
+
+  // 只有「加碼」（多單買進／空單賣出）才檢查；減碼與平倉不增加風險
+  const direction = selectedRecord?.direction === 'short' ? 'short' : 'long'
+  const isAdding = direction === 'short' ? actionValue === 'sell' : actionValue === 'buy'
+  const buildCheckParams = (action, shares, price, stopLoss) => ({
+    symbol: selectedRecord?.symbol || '',
+    direction,
+    shares,
+    price,
+    stopLoss,
+    strategyId: selectedRecord?.strategyId || null,
+    _adding: direction === 'short' ? action === 'sell' : action === 'buy',
+  })
+  const preTrade = usePreTradeCheck(
+    buildCheckParams(actionValue, sharesValue, priceValue, stopLossValue),
+    visible && isAdding && !!selectedRecord?.symbol,
+  )
 
   useEffect(() => {
     if (visible) {
@@ -34,6 +58,18 @@ const AddPositionModal = ({
         date: values.date, // 保持 dayjs 物件，DTO 會處理轉換
         stopLoss: values.stopLoss || null, // 停損價可能為空
         note: values.note || null, // 備註可能為空
+      }
+
+      // 加碼才做下單前檢查；有違規時請使用者確認（檢查失敗不阻擋）
+      if (selectedRecord?.symbol) {
+        const params = buildCheckParams(values.action, values.shares, values.price, values.stopLoss)
+        if (params._adding) {
+          const fresh = await preTrade.checkNow(params)
+          if (fresh?.overall === 'violation') {
+            const proceed = await confirmPreTradeViolations(fresh)
+            if (!proceed) return
+          }
+        }
       }
 
       // 確保 selectedRecord 存在且有 id
@@ -196,6 +232,13 @@ const AddPositionModal = ({
             />
           </Form.Item>
         </div>
+
+        {isAdding && selectedRecord?.symbol && (
+          <PreTradeCheckCard
+            {...preTrade}
+            onApplyShares={(n) => form.setFieldsValue({ shares: n })}
+          />
+        )}
       </Form>
     </Modal>
   )

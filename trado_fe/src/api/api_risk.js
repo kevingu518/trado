@@ -17,3 +17,9 @@ export const unackRiskAlertApi = ({ tradeId, alertType, priceDate }) =>
   request.delete('/risk/alerts/ack', { params: { tradeId, alertType, priceDate } });
 
 export const ackAllRiskAlertsApi = () => request.post('/risk/alerts/ack-all');
+
+/**
+ * 下單前風險試算（只試算，不寫入）
+ * { symbol, direction, shares, price, stopLoss?, strategyId? }
+ */
+export const preTradeCheckApi = (payload) => request.post('/risk/pre-trade-check', payload);
