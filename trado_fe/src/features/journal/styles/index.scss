@@ -455,6 +455,22 @@
     }
   }
 
+  &-toggle.ant-btn {
+    padding: 0 6px 0 0;
+    height: auto;
+    gap: 4px;
+
+    &:hover {
+      background: transparent;
+    }
+
+    &:focus,
+    &:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+  }
+
   &-scroll {
     max-height: 430px;
     overflow-y: auto;
@@ -468,7 +484,7 @@
 
 .journal-row {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) 104px auto;
+  grid-template-columns: 136px minmax(0, 1fr) 104px auto;
   align-items: center;
   gap: 10px;
   padding: 9px 8px;
@@ -498,11 +514,14 @@
     align-items: center;
     gap: 4px;
     font-size: 13px;
+    white-space: nowrap;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
 
   &-today {
+    flex: none;
+    white-space: nowrap;
     font-size: 10px;
     color: #1677ff;
     border: 1px solid currentColor;

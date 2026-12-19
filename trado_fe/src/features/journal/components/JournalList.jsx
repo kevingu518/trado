@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react'
 import { Button, Empty, Popconfirm, Segmented, Tooltip } from 'antd'
-import { DeleteOutlined, EditOutlined } from '@ant-design/icons'
+import { DeleteOutlined, DownOutlined, EditOutlined, RightOutlined } from '@ant-design/icons'
 
 const FILTER_OPTIONS = [
   { value: 'all', label: '全部' },
@@ -16,6 +16,15 @@ const FILTER_OPTIONS = [
   { value: 'bear', label: '空' },
   { value: 'unwritten', label: '未寫' },
 ]
+
+const COLLAPSE_KEY = 'trado.journal.listCollapsed'
+const readCollapsed = () => {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 const VIEW_LABEL = { bull: '多', neutral: '中性', bear: '空' }
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
@@ -43,6 +52,7 @@ const JournalList = forwardRef(function JournalList(
   ref,
 ) {
   const [filter, setFilter] = useState('all')
+  const [collapsed, setCollapsed] = useState(readCollapsed)
   const [expanded, setExpanded] = useState(null)
   const [pendingScroll, setPendingScroll] = useState(null)
   const rowRefs = useRef({})
@@ -81,6 +91,18 @@ const JournalList = forwardRef(function JournalList(
     }
   }, [pendingScroll, filtered])
 
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0')
+      } catch {
+        // noop
+      }
+      return next
+    })
+  }
+
   const toggle = (row) => {
     if (!row.entry) {
       onEdit(row.date)
@@ -92,16 +114,27 @@ const JournalList = forwardRef(function JournalList(
   return (
     <div className="journal-list">
       <div className="journal-list-head">
-        <span className="text-subtitle">歷史日誌</span>
-        <Segmented
+        <Button
+          type="text"
           size="small"
-          options={FILTER_OPTIONS}
-          value={filter}
-          onChange={setFilter}
-        />
+          className="journal-list-toggle"
+          icon={collapsed ? <RightOutlined /> : <DownOutlined />}
+          onClick={toggleCollapsed}
+          aria-expanded={!collapsed}
+        >
+          <span className="text-subtitle">歷史日誌</span>
+        </Button>
+        {!collapsed && (
+          <Segmented
+            size="small"
+            options={FILTER_OPTIONS}
+            value={filter}
+            onChange={setFilter}
+          />
+        )}
       </div>
 
-      {!hasAnyEntry && filter === 'all' ? (
+      {collapsed ? null : !hasAnyEntry && filter === 'all' ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description="還沒有任何盤後日誌"
