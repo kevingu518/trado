@@ -1,5 +1,6 @@
 import RiskAlertService from '../services/RiskAlertService.js';
 import RiskExposureService from '../services/RiskExposureService.js';
+import PreTradeCheckService from '../services/PreTradeCheckService.js';
 
 const riskController = {
   async getAlerts(req, res) {
@@ -12,6 +13,12 @@ const riskController = {
     const data = await RiskExposureService.getExposure(req.user.id, {
       accountId: req.query.accountId || null,
     });
+    res.json({ success: true, data });
+  },
+
+  // POST /api/risk/pre-trade-check：只試算，不寫入
+  async preTradeCheck(req, res) {
+    const data = await PreTradeCheckService.check(req.user.id, req.body || {});
     res.json({ success: true, data });
   },
 
