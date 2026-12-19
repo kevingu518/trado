@@ -3,7 +3,7 @@ import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import dayjs from 'dayjs'
 
-import { Table, Tag, Button, Space, message, Card, Row, Col, Tooltip, DatePicker, Select, Input, Pagination, Statistic, Dropdown, Segmented, Drawer } from 'antd'
+import { Table, Tag, Button, Space, message, Card, Row, Col, Tooltip, DatePicker, Select, Input, Pagination, Statistic, Dropdown, Segmented, Drawer, Modal } from 'antd'
 
 const { Option } = Select;
 import { EllipsisOutlined,EditOutlined, EyeOutlined, PlusOutlined, CheckOutlined, CloseOutlined, MinusOutlined, FileTextOutlined, ClockCircleOutlined, DollarOutlined, ClearOutlined, ToolOutlined, RobotOutlined, ImportOutlined, ExportOutlined} from '@ant-design/icons'
@@ -15,6 +15,7 @@ import { useTrades } from '../hooks/useTrades'
 import { tradesService } from '../services/trades'
 import { positionsService } from '../services/positions'
 import { useShortcut } from '@/shortcuts'
+import { useStrategies } from '@/features/strategies/hooks/useStrategies'
 import { useStockCategories } from '@/features/stockCategories/hooks/useStockCategories'
 import SymbolCategoryCell from '@/features/stockCategories/components/SymbolCategoryCell'
 
@@ -184,6 +185,50 @@ const Transactions = () => {
     pageSize: pagination.pageSize,
     ...tradeFilters,
   })
+  // -------------------------   批次改標策略   ----------------------------
+  const [selectedKeys, setSelectedKeys] = useState([])
+  const [batchTarget, setBatchTarget] = useState(null)
+  const [batchSaving, setBatchSaving] = useState(false)
+  const { data: strategiesData } = useStrategies({}, viewMode === 'trades')
+  const batchStrategyOptions = useMemo(() => {
+    const list = strategiesData?.list || []
+    // 系統「未分類」排第一；改回未分類也是合法操作
+    return [...list.filter((s) => s.isSystem), ...list.filter((s) => !s.isSystem)].map((s) => ({
+      value: s.id,
+      label: s.name,
+    }))
+  }, [strategiesData])
+
+  // 換頁、換篩選、換視圖後，上一頁勾的交易已經看不到，不留著免得誤改
+  useEffect(() => {
+    setSelectedKeys([])
+    setBatchTarget(null)
+  }, [tradeFilters, pagination.current, pagination.pageSize, viewMode])
+
+  const handleBatchApply = () => {
+    if (!batchTarget || selectedKeys.length === 0) return
+    const label = batchStrategyOptions.find((o) => o.value === batchTarget)?.label || ''
+    Modal.confirm({
+      title: `將 ${selectedKeys.length} 筆交易改標為「${label}」？`,
+      content: '會取代這些交易目前的策略，相關策略的績效會一併重算。',
+      okText: '改標',
+      cancelText: '取消',
+      onOk: async () => {
+        setBatchSaving(true)
+        const [err, res] = await to(tradesService.batchUpdateStrategy(selectedKeys, batchTarget))
+        setBatchSaving(false)
+        if (err) {
+          message.error(err.msg || err.message || '批次改標失敗')
+          return
+        }
+        message.success(`已改標 ${res?.updated ?? selectedKeys.length} 筆`)
+        setSelectedKeys([])
+        setBatchTarget(null)
+        await refetchTrades()
+      },
+    })
+  }
+
   // 持股族群（族群 tag 顯示與編輯）
   const {
     list: stockCategories,
@@ -1120,9 +1165,41 @@ const Transactions = () => {
         </div>
         {viewMode === 'trades' ? (
           <>
+            {selectedKeys.length > 0 && (
+              <div className='Transactions-batchbar useStart gap-sm bg-white px-md py-sm'>
+                <span className='fw-600'>已選 {selectedKeys.length} 筆</span>
+                <Select
+                  size='small'
+                  style={{ width: 200 }}
+                  placeholder='改標為策略…'
+                  value={batchTarget}
+                  onChange={setBatchTarget}
+                  options={batchStrategyOptions}
+                  showSearch
+                  optionFilterProp='label'
+                />
+                <Button
+                  size='small'
+                  type='primary'
+                  disabled={!batchTarget}
+                  loading={batchSaving}
+                  onClick={handleBatchApply}
+                >
+                  改標
+                </Button>
+                <Button size='small' type='text' onClick={() => setSelectedKeys([])}>
+                  取消選取
+                </Button>
+              </div>
+            )}
             {/* table */}
             <PerfectScrollbar className='container bg-white'>
                 <Table
+                rowSelection={{
+                  selectedRowKeys: selectedKeys,
+                  onChange: setSelectedKeys,
+                  columnWidth: 36,
+                }}
                 size='small'
                 columns={columns}
                 dataSource={displayData}

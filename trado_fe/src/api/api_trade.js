@@ -21,6 +21,9 @@ export const createTradeApi = (data) => request.post('/trades', data)
 // Update - 更新交易
 export const updateTradeApi = (tradeId, data) => request.put(`/trades/${tradeId}`, data)
 
+/** 批次改標策略：{ tradeIds, strategyId } → { updated, skipped } */
+export const batchUpdateTradeStrategyApi = (data) => request.patch('/trades/batch-strategy', data)
+
 // Delete - 刪除交易
 export const deleteTradeApi = (tradeId) => request.delete(`/trades/${tradeId}`)
 

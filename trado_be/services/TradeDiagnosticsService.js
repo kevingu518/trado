@@ -101,6 +101,9 @@ const toRow = (t) => {
     symbol: t.symbol,
     direction: t.direction,
     strategy: t.strategy?.name || t.strategies[0]?.strategy.name || '未分類',
+    // 沒綁策略、或綁的是系統「未分類」，都算未分類
+    uncategorized: !(t.strategy || t.strategies[0]?.strategy) ||
+      !!(t.strategy ? t.strategy.isSystem : t.strategies[0]?.strategy.isSystem),
     closedDate: t.closedAt.toISOString().slice(0, 10),
     holdingDays,
     bucket: bucketOf(holdingDays),
@@ -109,6 +112,16 @@ const toRow = (t) => {
     tax: t.totalTax,
     net: t.netProfitLoss,
     returnRate: t.netProfitLoss == null ? null : ratio(t.netProfitLoss, entryValue),
+  };
+};
+
+/** 未分類佔比：策略績效表只涵蓋「有歸類」的那部分，這個數字告訴使用者涵蓋率 */
+const buildUncategorized = (rows) => {
+  const list = rows.filter((r) => r.uncategorized);
+  return {
+    count: list.length,
+    share: rows.length ? list.length / rows.length : null,
+    net: list.reduce((s, r) => s + r.net, 0),
   };
 };
 
@@ -128,11 +141,11 @@ class TradeDiagnosticsService {
       },
       orderBy: { closedAt: 'asc' },
       include: {
-        strategy: { select: { name: true } },
+        strategy: { select: { name: true, isSystem: true } },
         strategies: {
           orderBy: { createdAt: 'asc' },
           take: 1,
-          select: { strategy: { select: { name: true } } },
+          select: { strategy: { select: { name: true, isSystem: true } } },
         },
         positionAdjustments: {
           where: { deletedAt: null },
@@ -149,7 +162,11 @@ class TradeDiagnosticsService {
     return {
       stats: tradeStats(rows.map((r) => r.net)),
       risk,
-      meta: { trades: rows.length, excluded: all.length - rows.length },
+      meta: {
+        trades: rows.length,
+        excluded: all.length - rows.length,
+        uncategorized: buildUncategorized(rows),
+      },
       cost: buildCost(rows),
       matrix: buildMatrix(rows),
       points: rows.map(({ id, symbol, direction, strategy, closedDate, holdingDays, net, returnRate }) => ({

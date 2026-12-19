@@ -7,6 +7,13 @@ class TradeController {
   // 使用箭頭函數，自動綁定 this，不需要 .bind()
   // 移除 try-catch，由 asyncHandler 統一處理錯誤
 
+  // PATCH /api/trades/batch-strategy  { tradeIds: string[], strategyId: string }
+  batchUpdateStrategy = async (req, res) => {
+    const { tradeIds, strategyId } = req.body || {};
+    const result = await tradeService.batchUpdateStrategy(req.user.id, tradeIds, strategyId);
+    res.json({ success: true, data: result });
+  };
+
   getAllTrades = async (req, res) => {
     const userId = req.user.id;
     

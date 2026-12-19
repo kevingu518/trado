@@ -5,6 +5,7 @@ import {
   updateTradeApi,
   deleteTradeApi,
   exportTradesApi,
+  batchUpdateTradeStrategyApi,
 } from '@api/api_trade'
 import { tradeDTO } from './tradeDTO'
 
@@ -88,6 +89,16 @@ export const tradesService = {
 
     const apiResponse = await updateTradeApi(tradeId, apiPayload)
     return tradeDTO.toFrontend(apiResponse)
+  },
+
+  /**
+   * 批次改標策略
+   * @param {string[]} tradeIds
+   * @param {string} strategyId
+   * @returns {Promise<{ updated: number, skipped: number }>}
+   */
+  async batchUpdateStrategy(tradeIds, strategyId) {
+    return batchUpdateTradeStrategyApi({ tradeIds, strategyId })
   },
 
   /**

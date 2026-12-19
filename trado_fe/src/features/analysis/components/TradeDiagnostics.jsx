@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Card, Empty, Segmented, Space, Spin, Table, Tag, theme as antdTheme } from 'antd'
+import { Alert, Card, Empty, Segmented, Space, Spin, Table, Tag, theme as antdTheme } from 'antd'
 import { Column, Scatter } from '@ant-design/plots'
 import { usePrivacy } from '@/contexts/PrivacyContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -190,7 +190,26 @@ const TradeDiagnostics = ({ range }) => {
           />
         </Card>
 
-        <Card className="analysis-card Analysis-wide" title={<Title>策略績效</Title>}>
+        <Card
+          className="analysis-card Analysis-wide"
+          title={<Title>策略績效</Title>}
+          extra={
+            meta.uncategorized.count > 0 && (
+              <span className="text-hint">
+                未分類 {meta.uncategorized.count} 筆（{fmtPctAbs(meta.uncategorized.share, 0)}）
+              </span>
+            )
+          }
+        >
+          {meta.uncategorized.share >= 0.5 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={`有 ${fmtPctAbs(meta.uncategorized.share, 0)} 的已平倉交易沒有歸類到策略`}
+              description="下表只代表有歸類的那部分，不能當作整體策略表現。到交易列表替交易補上策略後，這裡的數字才完整。"
+            />
+          )}
           <Table rowKey="strategy" size="small" pagination={false} columns={strategyColumns} dataSource={matrix.rows} scroll={{ y: 240 }} />
         </Card>
 

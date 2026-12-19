@@ -57,6 +57,9 @@ const enrichWithCurrentPrice = async (trades) => {
   });
 };
 
+// 批次改標單次上限（一頁最多 100 筆，留點餘裕）
+const MAX_BATCH_TRADES = 200;
+
 class TradeService {
   async getAllTrades(userId, options = {}) {
     const {
@@ -456,6 +459,64 @@ class TradeService {
         },
       },
     });
+  }
+
+  /**
+   * 批次改標策略
+   * - 只動屬於該使用者的交易；其他人的 id 直接忽略（不洩漏是否存在）
+   * - 同時清掉這些交易在 TradeStrategy 的舊連結，否則績效回算（兩個來源取聯集）
+   *   會讓交易同時算進新舊兩個策略
+   * @returns {{ updated: number, skipped: number }}
+   */
+  async batchUpdateStrategy(userId, tradeIds, strategyId) {
+    if (!Array.isArray(tradeIds) || tradeIds.length === 0) {
+      throw new AppError('tradeIds is required', 400);
+    }
+    const ids = [...new Set(tradeIds.filter((v) => typeof v === 'string' && v))];
+    if (ids.length === 0) throw new AppError('tradeIds is required', 400);
+    if (ids.length > MAX_BATCH_TRADES) {
+      throw new AppError(`一次最多改標 ${MAX_BATCH_TRADES} 筆`, 400);
+    }
+    if (!strategyId || typeof strategyId !== 'string') {
+      throw new AppError('strategyId is required', 400);
+    }
+
+    const target = await prisma.strategy.findUnique({
+      where: { id: strategyId },
+      select: { id: true, userId: true },
+    });
+    if (!target || target.userId !== userId) {
+      throw new NotFoundError('Strategy not found');
+    }
+
+    const owned = await prisma.trade.findMany({
+      where: { id: { in: ids }, userId },
+      select: { id: true, strategyId: true, strategies: { select: { strategyId: true } } },
+    });
+    const ownedIds = owned.map((t) => t.id);
+    if (ownedIds.length === 0) return { updated: 0, skipped: ids.length };
+
+    const affectedStrategyIds = new Set([strategyId]);
+    for (const t of owned) {
+      if (t.strategyId) affectedStrategyIds.add(t.strategyId);
+      for (const link of t.strategies) affectedStrategyIds.add(link.strategyId);
+    }
+
+    await prisma.$transaction([
+      prisma.tradeStrategy.deleteMany({ where: { tradeId: { in: ownedIds } } }),
+      prisma.trade.updateMany({
+        where: { id: { in: ownedIds }, userId },
+        data: { strategyId },
+      }),
+    ]);
+
+    try {
+      await strategyService.refreshSnapshotsForStrategies([...affectedStrategyIds]);
+    } catch (err) {
+      console.error('[TradeService] Failed to refresh strategy snapshot:', err.message);
+    }
+
+    return { updated: ownedIds.length, skipped: ids.length - ownedIds.length };
   }
 
   async deleteTrade(id, userId) {
