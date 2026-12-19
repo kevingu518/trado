@@ -1,10 +1,11 @@
 import React, { useState, useMemo } from 'react'
-import { Card, Button, Tag, Switch, message, Empty, Spin, Row, Col, Tooltip, Select, Segmented } from 'antd'
-import { PlusOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Card, Button, Tag, message, Empty, Spin, Row, Col, Tooltip, Select, Segmented } from 'antd'
+import { PlusOutlined, EyeOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons'
 import { to } from 'await-to-js'
 import { formatDate } from '@/utils/dateHelper'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useStrategies } from '../hooks/useStrategies'
+import { STRATEGY_STATUS, STRATEGY_STATUS_MAP } from '../services/strategyDTO'
 import AddStrategyDrawer from '../components/AddStrategyModal'
 import StrategyDrawer from '../components/StrategyDrawer'
 import '../styles/index.scss'
@@ -87,15 +88,22 @@ const Strategies = () => {
     setSelectedStrategy(null)
   }
 
-  const handleToggleActive = async (strategy, checked) => {
-    const [err, result] = await to(updateStrategy(strategy.id, { ...strategy, isActive: checked }))
-    
+  const handleChangeStatus = async (strategy, status) => {
+    if (status === strategy.status) return
+    const [err] = await to(
+      updateStrategy(strategy.id, {
+        ...strategy,
+        status,
+        isActive: STRATEGY_STATUS_MAP[status].selectable,
+      }),
+    )
+
     if (err) {
       message.error(err.msg || '更新策略狀態失敗')
       return
     }
-    
-    message.success(checked ? '策略已啟用' : '策略已停用')
+
+    message.success(`已改為「${STRATEGY_STATUS_MAP[status].label}」`)
   }
 
   const handleViewStrategy = (strategy) => {
@@ -288,13 +296,19 @@ const Strategies = () => {
                   strategy.isSystem ? (
                     <Tag key="system" color="default" className="my-base">系統</Tag>
                   ) : (
-                    <Switch
-                      key="switch"
-                      checked={strategy.isActive}
-                      onChange={(checked) => handleToggleActive(strategy, checked)}
-                      onClick={(e) => e.stopPropagation()}
+                    <Select
+                      key="status"
                       size="small"
-                      className="my-base"
+                      variant="borderless"
+                      className="Strategies-status-select"
+                      value={strategy.status}
+                      onChange={(v) => handleChangeStatus(strategy, v)}
+                      onClick={(e) => e.stopPropagation()}
+                      popupMatchSelectWidth={false}
+                      options={STRATEGY_STATUS.map((o) => ({
+                        value: o.value,
+                        label: <Tag color={o.color} className="mr-none">{o.label}</Tag>,
+                      }))}
                     />
                   ),
                   <Button
@@ -320,6 +334,21 @@ const Strategies = () => {
                       color={strategy.isSystem ? 'default' : (CATEGORY_MAP[strategy.category || strategy.type]?.color || 'default')}>
                       {strategy.isSystem ? '雜項' : (CATEGORY_MAP[strategy.category || strategy.type]?.label || strategy.category || strategy.type)}
                     </Tag>
+                  {!strategy.isSystem && (
+                    <Tooltip title="編輯">
+                      <Button
+                        type="text"
+                        size="small"
+                        className="Strategies-card-edit"
+                        icon={<EditOutlined />}
+                        aria-label="編輯策略"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleOpenEditModal(strategy)
+                        }}
+                      />
+                    </Tooltip>
+                  )}
                   </div>
                   {/* start date */}
                   <div className="Strategies-card-date my-sm text-hint">

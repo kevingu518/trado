@@ -44,6 +44,14 @@ enum StrategyCategory {
   DIVIDEND_INVESTING // 存股
 }
 
+enum StrategyStatus {
+  WATCHING // 觀察中（尚未下單）
+  PAPER    // 小額／模擬試單
+  LIVE     // 正式執行
+  PAUSED   // 暫停檢討
+  RETIRED  // 已退場
+}
+
 model User {
   id             String    @id @default(uuid()) @db.VarChar(36)
   email          String    @unique @db.VarChar(255)
@@ -171,6 +179,14 @@ model Strategy {
   expectedWinRate       Decimal? @db.Decimal(5, 2)  // 預期勝率（選填，百分比，例如 65.50 = 65.5%）
   expectedProfitLossRatio Decimal? @db.Decimal(5, 2)  // 預期盈虧比（選填，例如 2.50 = 2.5:1）
   
+  // [結構化風控]（讓風險紅線／稽核讀得懂；全部選填）
+  status                StrategyStatus @default(LIVE)  // 生命週期；isActive 由它推導（PAPER / LIVE 才可選用）
+  riskPerTradePct       Decimal? @db.Decimal(5, 2)  // 單筆風險上限（占總資金 %，即 1R）
+  capitalAllocationPct  Decimal? @db.Decimal(5, 2)  // 資金配置上限（占總資金 %）
+  holdingDaysMin        Int?                        // 預期持有天數（下限）
+  holdingDaysMax        Int?                        // 預期持有天數（上限）
+  killCriteria          String?  @db.Text           // 停用條件（事前寫好，例如連續虧損 5 次）
+
   // [交易規則]
   watchlistTrigger      String?  @db.Text   // 觀測清單觸發條件（選填）
   addPositionRules      String?  @db.Text   // 加碼規則（選填）

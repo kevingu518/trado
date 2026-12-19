@@ -1,6 +1,61 @@
 import prisma from '../config/database.js';
 import { NotFoundError, AppError } from '../errors/index.js';
 
+const STATUS_VALUES = ['WATCHING', 'PAPER', 'LIVE', 'PAUSED', 'RETIRED'];
+// 可被新交易選用的狀態；isActive 由 status 推導，避免兩個開關互相矛盾
+const SELECTABLE_STATUSES = new Set(['PAPER', 'LIVE']);
+
+const emptyToNull = (v) => (v === '' || v === undefined ? null : v);
+
+/**
+ * 驗證並正規化結構化風控欄位。只處理 data 裡出現的 key，回傳可直接寫進 prisma 的片段。
+ */
+export const normalizeRiskFields = (data) => {
+  const out = {};
+  const pct = (key, label, max = 100) => {
+    if (!(key in data)) return;
+    const v = emptyToNull(data[key]);
+    if (v === null) { out[key] = null; return; }
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0 || n > max) {
+      throw new AppError(`${label}必須介於 0 到 ${max} 之間`, 400);
+    }
+    out[key] = n;
+  };
+  pct('riskPerTradePct', '單筆風險 %');
+  pct('capitalAllocationPct', '資金配置 %');
+
+  for (const [key, label] of [['holdingDaysMin', '預期持有天數下限'], ['holdingDaysMax', '預期持有天數上限']]) {
+    if (!(key in data)) continue;
+    const v = emptyToNull(data[key]);
+    if (v === null) { out[key] = null; continue; }
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > 3650) {
+      throw new AppError(`${label}必須是 0～3650 的整數`, 400);
+    }
+    out[key] = n;
+  }
+  const min = out.holdingDaysMin ?? (('holdingDaysMin' in out) ? null : undefined);
+  const max = out.holdingDaysMax ?? (('holdingDaysMax' in out) ? null : undefined);
+  if (min != null && max != null && min > max) {
+    throw new AppError('預期持有天數下限不可大於上限', 400);
+  }
+
+  if ('killCriteria' in data) {
+    const v = typeof data.killCriteria === 'string' ? data.killCriteria.trim() : '';
+    out.killCriteria = v || null;
+  }
+
+  if ('status' in data && data.status != null) {
+    if (!STATUS_VALUES.includes(data.status)) {
+      throw new AppError(`status must be one of: ${STATUS_VALUES.join(', ')}`, 400);
+    }
+    out.status = data.status;
+    out.isActive = SELECTABLE_STATUSES.has(data.status);
+  }
+  return out;
+};
+
 // 每位使用者最多可建立的策略數（需與前端 strategy.config.js 同步）
 const MAX_STRATEGIES_PER_USER = 20;
 
@@ -128,10 +183,16 @@ class StrategyService {
 
     // 不允許使用者透過 API 自行建立系統策略
     const { isSystem: _ignoreIsSystem, ...safeData } = data;
+    const risk = normalizeRiskFields(safeData);
+    if (!('status' in risk) && safeData.isActive === false) {
+      risk.status = 'PAUSED';
+      risk.isActive = false;
+    }
 
     return await prisma.strategy.create({
       data: {
         ...safeData,
+        ...risk,
         userId,
       },
     });
@@ -166,10 +227,19 @@ class StrategyService {
 
     // 不允許切換 isSystem 旗標
     const { isSystem: _ignoreIsSystem, ...safeData } = data;
+    const risk = normalizeRiskFields(safeData);
+    // 舊版前端只送 isActive：沒帶 status 時，把開關換算成狀態，兩者才不會分岔
+    if (!('status' in risk) && 'isActive' in safeData) {
+      if (safeData.isActive && !SELECTABLE_STATUSES.has(strategy.status)) risk.status = 'LIVE';
+      if (!safeData.isActive && SELECTABLE_STATUSES.has(strategy.status)) risk.status = 'PAUSED';
+    }
+    const updateData = { ...safeData, ...risk };
+    // 比對最終狀態，isActive 一律以 status 為準
+    if ('status' in risk) updateData.isActive = SELECTABLE_STATUSES.has(risk.status);
 
     return await prisma.strategy.update({
       where: { id },
-      data: safeData,
+      data: updateData,
     });
   }
 

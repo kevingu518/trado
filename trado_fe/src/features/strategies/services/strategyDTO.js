@@ -17,6 +17,21 @@ const formatDate = (date) => {
   return date
 }
 
+// Decimal 欄位：null／空值要送 null，不能變成字串 "null"
+const decimalOrNull = (v) => (v === null || v === undefined || v === '' ? null : String(v))
+
+const numOrNull = (v) => (v === null || v === undefined || v === '' ? null : Number(v))
+
+// 策略生命週期；selectable＝可被新交易選用（後端 isActive 由此推導）
+export const STRATEGY_STATUS = [
+  { value: 'WATCHING', label: '觀察中', color: 'default', selectable: false },
+  { value: 'PAPER', label: '試單', color: 'blue', selectable: true },
+  { value: 'LIVE', label: '正式執行', color: 'green', selectable: true },
+  { value: 'PAUSED', label: '暫停檢討', color: 'orange', selectable: false },
+  { value: 'RETIRED', label: '已退場', color: 'default', selectable: false },
+]
+export const STRATEGY_STATUS_MAP = Object.fromEntries(STRATEGY_STATUS.map((o) => [o.value, o]))
+
 export const strategyDTO = {
   /**
    * 將後端 API 資料轉換為前端格式（單筆）
@@ -46,6 +61,12 @@ export const strategyDTO = {
       watchlistTrigger: apiStrategy.watchlistTrigger || '',
       addPositionRules: apiStrategy.addPositionRules || '',
       isActive: apiStrategy.isActive !== undefined ? apiStrategy.isActive : true,
+      status: apiStrategy.status || (apiStrategy.isActive === false ? 'PAUSED' : 'LIVE'),
+      riskPerTradePct: numOrNull(apiStrategy.riskPerTradePct),
+      capitalAllocationPct: numOrNull(apiStrategy.capitalAllocationPct),
+      holdingDaysMin: numOrNull(apiStrategy.holdingDaysMin),
+      holdingDaysMax: numOrNull(apiStrategy.holdingDaysMax),
+      killCriteria: apiStrategy.killCriteria || '',
       isSystem,
       createdAt: formatDate(apiStrategy.createdAt),
       updatedAt: formatDate(apiStrategy.updatedAt),
@@ -135,12 +156,18 @@ export const strategyDTO = {
       entryConditions: frontendStrategy.entryConditions || '',
       exitConditions: frontendStrategy.exitConditions || '',
       riskManagement: frontendStrategy.riskManagement || '',
-      maxDrawdownTolerance: frontendStrategy.maxDrawdownTolerance !== undefined ? String(frontendStrategy.maxDrawdownTolerance) : null,
-      expectedWinRate: frontendStrategy.expectedWinRate !== undefined ? String(frontendStrategy.expectedWinRate) : null,
-      expectedProfitLossRatio: frontendStrategy.expectedProfitLossRatio !== undefined ? String(frontendStrategy.expectedProfitLossRatio) : null,
+      maxDrawdownTolerance: decimalOrNull(frontendStrategy.maxDrawdownTolerance),
+      expectedWinRate: decimalOrNull(frontendStrategy.expectedWinRate),
+      expectedProfitLossRatio: decimalOrNull(frontendStrategy.expectedProfitLossRatio),
       watchlistTrigger: frontendStrategy.watchlistTrigger || '',
       addPositionRules: frontendStrategy.addPositionRules || '',
       isActive: frontendStrategy.isActive !== undefined ? frontendStrategy.isActive : true,
+      status: frontendStrategy.status || undefined,
+      riskPerTradePct: numOrNull(frontendStrategy.riskPerTradePct),
+      capitalAllocationPct: numOrNull(frontendStrategy.capitalAllocationPct),
+      holdingDaysMin: numOrNull(frontendStrategy.holdingDaysMin),
+      holdingDaysMax: numOrNull(frontendStrategy.holdingDaysMax),
+      killCriteria: frontendStrategy.killCriteria || '',
     }
   },
 }
