@@ -34,7 +34,10 @@ const PreTradeCheckCard = ({ result, loading, error, ready, onApplyShares }) => 
     body = <div className="pretrade-hint"><Spin size="small" /> 計算中…</div>
   } else {
     const suggested = result.suggestedShares
-    const shownChecks = result.checks.filter((c) => c.status !== 'skipped' || c.id === 'cash')
+    const visible = result.checks.filter((c) => c.status !== 'skipped' || c.id === 'cash')
+    // 通過的項目收成一行，只把需要注意的（警告、違規、無法計算）展開，卡片才不會太高
+    const passed = visible.filter((c) => c.status === 'pass')
+    const shownChecks = visible.filter((c) => c.status !== 'pass')
     body = (
       <>
         <ul className="pretrade-list">
@@ -47,6 +50,14 @@ const PreTradeCheckCard = ({ result, loading, error, ready, onApplyShares }) => 
               <span className="pretrade-msg">{maskAmounts(c.message, masked)}</span>
             </li>
           ))}
+          {passed.length > 0 && (
+            <li className="pretrade-item is-pass">
+              <Tag className="pretrade-tag" color="success">通過</Tag>
+              <span className="pretrade-msg pretrade-passed">
+                {passed.map((c) => c.label).join('、')}
+              </span>
+            </li>
+          )}
         </ul>
 
         {suggested && (

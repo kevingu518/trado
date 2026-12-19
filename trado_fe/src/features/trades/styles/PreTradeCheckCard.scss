@@ -44,6 +44,11 @@
     .pretrade-label { color: var(--text-secondary, #666); white-space: nowrap; }
     .pretrade-msg { line-height: 1.5; }
 
+    .pretrade-passed {
+      grid-column: 2 / -1;
+      color: var(--text-secondary, #666);
+    }
+
     &.is-na .pretrade-msg,
     &.is-skipped .pretrade-msg { color: var(--text-secondary, #666); }
   }
@@ -71,3 +76,4 @@
   font-size: 13px;
   line-height: 1.6;
 }
+

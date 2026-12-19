@@ -106,6 +106,8 @@ const AddPositionModal = ({
       onCancel={handleCancel}
       className='AddPositionModal'
       width={640}
+      centered
+      styles={{ body: { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', paddingRight: 4 } }}
       footer={[
         <Button key="cancel" onClick={handleCancel} size="large" style={{ borderRadius: '4px' }}>
           取消

@@ -297,6 +297,8 @@ const AddTradeModal = ({
       }}
       className='add-trade-modal'
       width={560}
+      centered
+      styles={{ body: { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', paddingRight: 4 } }}
       footer={[
         <Button key="cancel" onClick={handleCancel} size="middle" style={{ borderRadius: '4px' }}>
           取消
@@ -487,7 +489,6 @@ const AddTradeModal = ({
 
             <PreTradeCheckCard
               {...preTrade}
-              ready={preTrade.ready}
               onApplyShares={(n) => form.setFieldsValue({ positionShares: n })}
             />
 
