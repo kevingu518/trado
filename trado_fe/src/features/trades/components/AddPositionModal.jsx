@@ -4,6 +4,10 @@ import { Modal, Form, Input, DatePicker, InputNumber, Button, Space, message, Se
 import dayjs from 'dayjs'
 import { PlusOutlined } from '@ant-design/icons'
 import PreTradeCheckCard from './PreTradeCheckCard'
+import TradeCostCard from './TradeCostCard'
+import { useTradeCost } from '../hooks/useTradeCost'
+import '../styles/TradeCostCard.scss'
+import '../styles/ModalSplit.scss'
 import confirmPreTradeViolations from './confirmPreTradeViolations'
 import { usePreTradeCheck } from '../hooks/usePreTradeCheck'
 import '../styles/AddPositionModal.scss'
@@ -16,6 +20,7 @@ const AddPositionModal = ({
 }) => {
   const [form] = Form.useForm()
   const actionValue = Form.useWatch('action', form)
+  const dateValue = Form.useWatch('date', form)
   const sharesValue = Form.useWatch('shares', form)
   const priceValue = Form.useWatch('price', form)
   const stopLossValue = Form.useWatch('stopLoss', form)
@@ -35,6 +40,19 @@ const AddPositionModal = ({
   const preTrade = usePreTradeCheck(
     buildCheckParams(actionValue, sharesValue, priceValue, stopLossValue),
     visible && isAdding && !!selectedRecord?.symbol,
+  )
+
+  // 費用試算：加碼、減碼、平倉都顯示（賣出才有證交稅，同日有買進則依當沖稅率）
+  const tradeCost = useTradeCost(
+    {
+      action: actionValue,
+      shares: sharesValue,
+      price: priceValue,
+      direction,
+      tradeId: selectedRecord?.id || selectedRecord?.key || null,
+      date: dateValue ? dateValue.format('YYYY-MM-DD') : null,
+    },
+    visible && !!selectedRecord,
   )
 
   useEffect(() => {
@@ -105,7 +123,7 @@ const AddPositionModal = ({
       open={visible}
       onCancel={handleCancel}
       className='AddPositionModal'
-      width={640}
+      width={880}
       centered
       styles={{ body: { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', paddingRight: 4 } }}
       footer={[
@@ -128,6 +146,8 @@ const AddPositionModal = ({
         form={form}
         layout="vertical"
       >
+        <div className="modal-split is-split">
+        <div className="modal-split-main">
         <div style={{ marginBottom: 16, padding: 12, background: '#f5f5f5', borderRadius: '4px' }}>
           <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: 4 }}>
             交易標的：{selectedRecord?.symbol} ({selectedRecord?.direction === 'long' ? '多' : '空'})
@@ -235,12 +255,21 @@ const AddPositionModal = ({
           </Form.Item>
         </div>
 
-        {isAdding && selectedRecord?.symbol && (
-          <PreTradeCheckCard
-            {...preTrade}
-            onApplyShares={(n) => form.setFieldsValue({ shares: n })}
-          />
-        )}
+        </div>
+
+        <aside className="modal-split-aside">
+          {selectedRecord && (
+            <TradeCostCard {...tradeCost} />
+          )}
+
+          {isAdding && selectedRecord?.symbol && (
+            <PreTradeCheckCard
+              {...preTrade}
+              onApplyShares={(n) => form.setFieldsValue({ shares: n })}
+            />
+          )}
+        </aside>
+        </div>
       </Form>
     </Modal>
   )

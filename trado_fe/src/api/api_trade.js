@@ -18,6 +18,9 @@ export const getTradeApi = (tradeId) => request.get(`/trades/${tradeId}`)
 // Create - 新增交易
 export const createTradeApi = (data) => request.post('/trades', data)
 
+/** 下單成本試算：{ action, shares, price, direction, tradeId?, date? } → 費用、現金流向、損益兩平價（只讀不寫） */
+export const estimateTradeCostApi = (data) => request.post('/trades/cost-estimate', data)
+
 // Update - 更新交易
 export const updateTradeApi = (tradeId, data) => request.put(`/trades/${tradeId}`, data)
 

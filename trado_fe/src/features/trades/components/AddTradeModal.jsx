@@ -6,6 +6,10 @@ import dayjs from 'dayjs'
 import { useStrategies } from '@/features/strategies/hooks/useStrategies'
 import CategoryTag from '@/features/stockCategories/components/CategoryTag'
 import PreTradeCheckCard from './PreTradeCheckCard'
+import TradeCostCard from './TradeCostCard'
+import { useTradeCost } from '../hooks/useTradeCost'
+import '../styles/TradeCostCard.scss'
+import '../styles/ModalSplit.scss'
 import confirmPreTradeViolations from './confirmPreTradeViolations'
 import { usePreTradeCheck } from '../hooks/usePreTradeCheck'
 
@@ -73,7 +77,18 @@ const AddTradeModal = ({
     strategyId: strategyValue,
   }
   const preTradeEnabled = visible && !isEditMode && withPosition
+  // 新增且同時建立倉位：左邊填表單、右邊看試算與檢查；其餘情況維持單欄
+  const splitView = preTradeEnabled
   const preTrade = usePreTradeCheck(checkParams, preTradeEnabled)
+  const tradeCost = useTradeCost(
+    {
+      action: directionValue === 'short' ? 'sell' : 'buy',
+      shares: positionShares,
+      price: positionPrice,
+      direction: directionValue,
+    },
+    preTradeEnabled,
+  )
 
   // symbol 變動時，自動帶入既有族群歸類
   useEffect(() => {
@@ -296,7 +311,7 @@ const AddTradeModal = ({
         if (open) symbolInputRef.current?.focus()
       }}
       className='add-trade-modal'
-      width={560}
+      width={splitView ? 920 : 560}
       centered
       styles={{ body: { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', paddingRight: 4 } }}
       footer={[
@@ -319,6 +334,8 @@ const AddTradeModal = ({
         form={form}
         layout="vertical"
       >
+        <div className={`modal-split ${splitView ? 'is-split' : ''}`}>
+        <div className="modal-split-main">
         <Form.Item
           label="多空"
           name="direction"
@@ -487,11 +504,6 @@ const AddTradeModal = ({
               </Form.Item>
             </div>
 
-            <PreTradeCheckCard
-              {...preTrade}
-              onApplyShares={(n) => form.setFieldsValue({ positionShares: n })}
-            />
-
             <div className={`deposit-block ${withDeposit ? 'is-expanded' : ''}`}>
               <Form.Item
                 name="withDeposit"
@@ -532,6 +544,18 @@ const AddTradeModal = ({
             </div>
           </>
         )}
+        </div>
+
+        {splitView && (
+          <aside className="modal-split-aside">
+            <TradeCostCard {...tradeCost} />
+            <PreTradeCheckCard
+              {...preTrade}
+              onApplyShares={(n) => form.setFieldsValue({ positionShares: n })}
+            />
+          </aside>
+        )}
+        </div>
       </Form>
     </Modal>
   )

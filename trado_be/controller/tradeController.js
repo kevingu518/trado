@@ -1,6 +1,7 @@
 import tradeService from '../services/TradeService.js';
 import positionAdjustmentService from '../services/PositionAdjustmentService.js';
 import dailyPositionService from '../services/DailyPositionService.js';
+import tradeCostService from '../services/TradeCostService.js';
 import tradeExportService from '../services/TradeExportService.js';
 
 class TradeController {
@@ -112,6 +113,12 @@ class TradeController {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('X-Row-Count', String(rowCount));
     res.send(content);
+  };
+
+  // POST /api/trades/cost-estimate：只試算費用，不寫入
+  estimateCost = async (req, res) => {
+    const data = await tradeCostService.estimate(req.user.id, req.body || {});
+    res.json({ success: true, data });
   };
 
   createTrade = async (req, res) => {

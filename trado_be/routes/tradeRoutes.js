@@ -11,6 +11,7 @@ router.use(authenticate);
 // Trade routes - 使用 asyncHandler 包裝，不需要 .bind()
 router.get('/', asyncHandler(tradeController.getAllTrades));
 router.post('/', asyncHandler(tradeController.createTrade));
+router.post('/cost-estimate', asyncHandler(tradeController.estimateCost));
 
 // Daily positions（必須在 /:id 之前，避免被 /:id 比對掉）
 router.get('/daily-positions', asyncHandler(tradeController.getDailyPositions));

@@ -64,6 +64,8 @@ const PreTradeCheckCard = ({ result, loading, error, ready, onApplyShares }) => 
           <div className="pretrade-suggest">
             {suggested.alreadyWithin ? (
               <span>目前股數在「{suggested.bindingLabel}」上限內，最多可到 {suggested.shares.toLocaleString()} 股</span>
+            ) : suggested.shares === 0 ? (
+              <span>目前沒有可下單的股數（卡在「{suggested.bindingLabel}」）</span>
             ) : (
               <>
                 <span>

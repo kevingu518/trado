@@ -35,6 +35,10 @@ export const PRETRADE_DEFAULTS = {
 const MAX_SHARES = 100_000_000;
 const STATUS_RANK = { pass: 0, na: 0, skipped: 0, warn: 1, violation: 2 };
 
+/** 台北時區的日期字串 YYYY-MM-DD */
+const taipeiDate = (d) =>
+  new Date(new Date(d).getTime() + 8 * 3600_000).toISOString().slice(0, 10);
+
 const round = (v, digits = 4) => (v == null || !Number.isFinite(v) ? null : Number(v.toFixed(digits)));
 const pct = (v, digits = 1) => (v == null ? '—' : `${(v * 100).toFixed(digits)}%`);
 const money = (v) => (v == null ? '—' : Math.round(v).toLocaleString('en-US'));
@@ -149,7 +153,7 @@ export const evaluatePreTrade = ({ input, snapshot, strategy, limits }) => {
       message:
         status === 'pass'
           ? `${symbol} 佔總資產 ${pct(weightAfter)}，未超過 ${pct(limits.singlePositionMax, 0)} 上限`
-          : `${symbol} 加碼後佔總資產 ${pct(weightAfter)}，${
+          : `${symbol} ${existingValue === 0 ? '買進' : '加碼'}後佔總資產 ${pct(weightAfter)}，${
               status === 'violation' ? '超過違規線' : '超過'
             } ${pct(status === 'violation' ? limits.singlePositionMax * mult : limits.singlePositionMax, 0)}`,
     });
@@ -477,6 +481,39 @@ class PreTradeCheckService {
         source: budget.source || 'default',
       },
     };
+  }
+
+  /**
+   * 存檔稽核（TD-123）：以後端當下重算的結果為準，不信任前端送來的任何標記。
+   *
+   * 只稽核「今天」的建倉／加碼。補登過去的交易，其當下的帳戶與持股已不可考，
+   * 拿現在的曝險去算只會產生假違規，所以回傳 null（= 未檢查，不算違規也不算正常）。
+   * 算不出來（例如總資產為負）也回 null；稽核失敗不可擋住存檔。
+   *
+   * @returns {Promise<{preTradeStatus: string, violationItems: Array}|null>}
+   */
+  async auditEntry(userId, { symbol, direction, shares, price, stopLoss, strategyId, timestamp }) {
+    try {
+      if (timestamp && taipeiDate(timestamp) !== taipeiDate(new Date())) return null;
+      const result = await this.check(userId, {
+        symbol,
+        direction,
+        shares: Number(shares),
+        price: Number(price),
+        stopLoss: stopLoss ?? null,
+        strategyId: strategyId ?? null,
+      });
+      if (result.overall === 'na') return null;
+      return {
+        preTradeStatus: result.overall,
+        violationItems: result.checks
+          .filter((c) => c.status === 'violation')
+          .map(({ id, label }) => ({ id, label })),
+      };
+    } catch (err) {
+      console.error('[PreTradeCheck] audit failed, skipped:', err.message);
+      return null;
+    }
   }
 }
 
