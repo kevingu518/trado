@@ -145,6 +145,10 @@ model PositionAdjustment {
   createdAt DateTime @default(now()) @db.Timestamp(6)
   deletedAt DateTime? @db.Timestamp(6)
 
+  // [下單前檢查稽核]（TD-123）存檔當下由後端重算；只有手動建倉／加碼會寫，匯入與補登不寫（null = 未檢查）
+  preTradeStatus String? @db.VarChar(10)  // pass | warn | violation | na
+  violationItems Json?                    // 違規項目 [{ id, label }]，只列 status = violation 者
+
   // [匯入]
   fingerprint   String?      @db.VarChar(64)  // 去重指紋：日期+時間+代號+動作+股數+價格
   importBatchId String?      @db.VarChar(36)

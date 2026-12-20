@@ -29,6 +29,14 @@ const analysisController = {
     res.json({ success: true, data });
   },
 
+  async getViolationAudit(req, res) {
+    const data = await TradeDiagnosticsService.getViolationAudit(req.user.id, {
+      from: cleanDate(req.query.from),
+      to: cleanDate(req.query.to),
+    });
+    res.json({ success: true, data });
+  },
+
   async getDiagnostics(req, res) {
     const data = await TradeDiagnosticsService.getDiagnostics(req.user.id, {
       from: cleanDate(req.query.from),

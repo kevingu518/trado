@@ -15,3 +15,7 @@ export const getDiagnosticsApi = (params = {}) =>
 /** 紀律追蹤 */
 export const getDisciplineApi = (params = {}) =>
   request.get('/analysis/discipline', { params });
+
+/** 違規進場稽核：違規筆數／占比、與正常進場的績效對比（TD-123） */
+export const getViolationAuditApi = (params = {}) =>
+  request.get('/analysis/violations', { params });

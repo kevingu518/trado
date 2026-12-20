@@ -1,4 +1,4 @@
-import { getTearsheetApi, getDiagnosticsApi, getDisciplineApi } from '@api/api_analysis';
+import { getTearsheetApi, getDiagnosticsApi, getDisciplineApi, getViolationAuditApi } from '@api/api_analysis';
 import { transformTearsheet } from './analysisDTO';
 
 export const analysisService = {
@@ -21,5 +21,9 @@ export const analysisService = {
 
   fetchDiscipline({ from, to } = {}) {
     return getDisciplineApi({ from, to });
+  },
+
+  fetchViolationAudit({ from, to } = {}) {
+    return getViolationAuditApi({ from, to });
   },
 };

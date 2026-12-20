@@ -1,6 +1,7 @@
 import prisma from '../config/database.js';
 import { NotFoundError, AppError } from '../errors/index.js';
 import tradeService from './TradeService.js';
+import PreTradeCheckService from './PreTradeCheckService.js';
 import { calculateFee, calculateTax } from '../utils/feeCalculator.js';
 import { buildFingerprint } from '../utils/tradeFields.js';
 
@@ -36,6 +37,9 @@ class PositionAdjustmentService {
    */
   processTimestamp(data) {
     const processedData = { ...data };
+    // 稽核欄位只由後端寫入（TD-123），建立與更新都不接受前端傳入
+    delete processedData.preTradeStatus;
+    delete processedData.violationItems;
     if (processedData.timestamp !== undefined) {
       processedData.timestamp = this.normalizeTimestamp(processedData.timestamp);
     }
@@ -124,9 +128,26 @@ class PositionAdjustmentService {
       }
     }
 
+    // 下單前檢查稽核（TD-123）：只稽核建倉方向的加碼，減碼／平倉不算進場
+    const isEntry = processedData.action === (trade.direction === 'short' ? 'sell' : 'buy');
+    const audit = isEntry
+      ? await PreTradeCheckService.auditEntry(userId, {
+          symbol: trade.symbol,
+          direction: trade.direction,
+          shares: processedData.shares,
+          price: processedData.price,
+          stopLoss: processedData.stopLoss,
+          strategyId: trade.strategyId,
+          timestamp: processedData.timestamp,
+        })
+      : null;
+
     const adjustment = await prisma.positionAdjustment.create({
       data: {
         ...processedData,
+        // 前端送來的稽核欄位一律丟棄，以後端重算為準
+        preTradeStatus: audit?.preTradeStatus ?? null,
+        violationItems: audit?.violationItems ?? undefined,
         tradeId,
         fingerprint: buildFingerprint({
           timestamp: processedData.timestamp,

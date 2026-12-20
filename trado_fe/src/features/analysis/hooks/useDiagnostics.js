@@ -33,3 +33,6 @@ export const useDiagnostics = (range) =>
 
 export const useDisciplineData = (range) =>
   useRangeData(analysisService.fetchDiscipline, range, '載入紀律資料失敗')
+
+export const useViolationAudit = (range) =>
+  useRangeData(analysisService.fetchViolationAudit, range, '載入違規進場稽核失敗')

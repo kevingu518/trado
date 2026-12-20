@@ -1,6 +1,7 @@
 import React from 'react'
 import { Card, Rate, Spin, theme as antdTheme } from 'antd'
 import { useDisciplineData } from '../hooks/useDiagnostics'
+import ViolationAudit from './ViolationAudit'
 
 const SectionTitle = ({ label }) => <span className="text-subtitle">{label}</span>
 
@@ -24,6 +25,8 @@ const Discipline = ({ range }) => {
     <Spin spinning={loading}>
       {discipline && (
         <div className="analysis-grid">
+            <ViolationAudit range={range} />
+
             {/* ══════ 紀律追蹤 ══════ */}
             <Card
               className="analysis-card"

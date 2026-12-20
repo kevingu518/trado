@@ -3,6 +3,7 @@ import { NotFoundError, AppError } from '../errors/index.js';
 import AccountService from './AccountService.js';
 import StockPriceService from './StockPriceService.js';
 import strategyService from './StrategyService.js';
+import PreTradeCheckService from './PreTradeCheckService.js';
 import { calculateFee, calculateTax } from '../utils/feeCalculator.js';
 import { buildTradeWhere, buildTradeOrderBy } from '../utils/tradeFilter.js';
 import { buildFingerprint } from '../utils/tradeFields.js';
@@ -303,6 +304,24 @@ class TradeService {
         tax,
         isDayTrade: false,
       };
+    }
+
+    // 下單前檢查稽核（TD-123）：存檔前以後端重算，結果隨首筆倉位寫入。
+    // 必須在交易建立之前算，否則會把自己這筆算進既有部位
+    if (positionPayload) {
+      const isEntry = positionPayload.action === (tradeData.direction === 'short' ? 'sell' : 'buy');
+      if (isEntry && tradeData.symbol && tradeData.direction) {
+        const audit = await PreTradeCheckService.auditEntry(userId, {
+          symbol: tradeData.symbol,
+          direction: tradeData.direction,
+          shares: positionPayload.shares,
+          price: positionPayload.price,
+          stopLoss: positionPayload.stopLoss,
+          strategyId: tradeData.strategyId,
+          timestamp: positionPayload.timestamp,
+        });
+        if (audit) Object.assign(positionPayload, audit);
+      }
     }
 
     // Atomic：deposit + trade + firstPosition 一起成功或一起失敗

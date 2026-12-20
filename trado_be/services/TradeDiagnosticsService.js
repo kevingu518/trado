@@ -175,6 +175,37 @@ class TradeDiagnosticsService {
     };
   }
 
+  /** 違規進場稽核：與紀律追蹤同口徑，以開倉日（createdAt）篩選；績效只算其中已平倉的 */
+  async getViolationAudit(userId, { from, to } = {}) {
+    const trades = await prisma.trade.findMany({
+      where: {
+        userId,
+        createdAt: {
+          gte: from ? new Date(`${from}T00:00:00.000Z`) : new Date(0),
+          lte: to ? new Date(`${to}T23:59:59.999Z`) : new Date(),
+        },
+      },
+      select: {
+        status: true,
+        netProfitLoss: true,
+        positionAdjustments: {
+          where: { deletedAt: null },
+          select: { preTradeStatus: true, violationItems: true },
+        },
+      },
+    });
+
+    return buildViolationAudit(
+      trades.map((t) => ({
+        class: classifyEntry(t.positionAdjustments),
+        net: t.status === 'closed' ? t.netProfitLoss : null,
+        items: t.positionAdjustments.flatMap((a) =>
+          a.preTradeStatus === 'violation' && Array.isArray(a.violationItems) ? a.violationItems : [],
+        ),
+      })),
+    );
+  }
+
   /** 紀律追蹤以開倉日（createdAt）篩選，沿用原儀表板口徑 */
   getDiscipline(userId, { from, to } = {}) {
     return DashboardService._getDiscipline(
@@ -184,5 +215,64 @@ class TradeDiagnosticsService {
     );
   }
 }
+
+export const MIN_AUDIT_SAMPLE = 10;
+
+/**
+ * 一筆交易的進場稽核分類（TD-123）：
+ *   violation  任何一次建倉／加碼在存檔當下被判違規
+ *   normal     有被檢查過，且沒有違規（含警告）
+ *   unchecked  沒有任何稽核紀錄（舊資料、匯入、補登）。不算違規也不算正常
+ */
+export const classifyEntry = (adjustments) => {
+  const audited = adjustments.filter((a) => a.preTradeStatus != null);
+  if (audited.length === 0) return 'unchecked';
+  return audited.some((a) => a.preTradeStatus === 'violation') ? 'violation' : 'normal';
+};
+
+const groupPerformance = (nets) => {
+  const st = tradeStats(nets);
+  return {
+    closed: nets.length,
+    winRate: nets.length ? st.winRate : null,
+    expectancy: st.expectancy,
+    avgPnl: nets.length ? st.avgPnl : null,
+    net: st.myPnL,
+    sampleLow: nets.length < MIN_AUDIT_SAMPLE,
+  };
+};
+
+/** 純計算：trades = [{ class, nets(已平倉才有), items[] }]，方便單獨測試 */
+export const buildViolationAudit = (trades) => {
+  const by = (cls) => trades.filter((t) => t.class === cls);
+  const violation = by('violation');
+  const normal = by('normal');
+  const checked = violation.length + normal.length;
+
+  const itemCounts = new Map();
+  for (const t of violation) {
+    // 同一筆交易同一項目只算一次
+    for (const item of new Map(t.items.map((i) => [i.id, i])).values()) {
+      const cur = itemCounts.get(item.id) || { id: item.id, label: item.label, count: 0 };
+      cur.count += 1;
+      itemCounts.set(item.id, cur);
+    }
+  }
+
+  const perf = (list) =>
+    groupPerformance(list.filter((t) => t.net != null).map((t) => t.net));
+
+  return {
+    total: trades.length,
+    checked,
+    unchecked: by('unchecked').length,
+    violationCount: violation.length,
+    violationShare: checked ? Number((violation.length / checked).toFixed(4)) : null,
+    violation: { count: violation.length, ...perf(violation) },
+    normal: { count: normal.length, ...perf(normal) },
+    items: [...itemCounts.values()].sort((a, b) => b.count - a.count),
+    minSample: MIN_AUDIT_SAMPLE,
+  };
+};
 
 export default new TradeDiagnosticsService();
