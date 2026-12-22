@@ -53,6 +53,13 @@ const stdev = (arr) => {
   return Math.sqrt(sum(arr.map((x) => (x - m) ** 2)) / (arr.length - 1));
 };
 
+/**
+ * 去掉無效價格列（收盤價 <= 0 或不是數字）。
+ * 這種列是抓價時把暫停交易日寫成 0 造成的；留著會讓持股市值當天歸零，
+ * 改用「前一個有效收盤價」才是停牌時合理的評價。
+ */
+export const dropInvalidPrices = (rows) => rows.filter((r) => Number.isFinite(r.close) && r.close > 0);
+
 const round = (n, digits) => (n == null || Number.isNaN(n) ? null : Number(n.toFixed(digits)));
 
 /**
@@ -88,9 +95,11 @@ class EquityService {
           const rows = await StockPriceService.getKlineRange(symbol, fromIso, toIsoDate);
           out.set(
             symbol,
-            rows
-              .filter((r) => r.date >= fromIso && r.date <= toIsoDate)
-              .map((r) => ({ date: r.date, close: r.close }))
+            dropInvalidPrices(
+              rows
+                .filter((r) => r.date >= fromIso && r.date <= toIsoDate)
+                .map((r) => ({ date: r.date, close: Number(r.close) }))
+            )
           );
         } catch (err) {
           console.warn(`[EquityService] 載入 ${symbol} 價格失敗：${err.message}`);
@@ -107,6 +116,7 @@ class EquityService {
       });
 
       for (const r of rows) {
+        if (!(Number(r.close) > 0)) continue; // 無效價格列，見 dropInvalidPrices
         out.get(r.symbol)?.push({ date: toIso(r.date), close: Number(r.close) });
       }
     }
@@ -338,8 +348,11 @@ class EquityService {
         const t = ledger.txns[ti];
         const signed = t.type === 'deposit' ? t.amount : -t.amount;
         cash += signed;
-        // 只有當天的出入金算作「當期外部現金流」，更早的已反映在期初資產
-        if (t.date === day) netFlow += signed;
+        // 這一輪新套用的出入金都算「當期外部現金流」，包含落在週末、假日的：
+        // 週五到下個交易日之間的入金屬於下個交易日。只認「日期等於當天」會漏掉它，
+        // 這筆錢就會被當成報酬（TD-124）。
+        // 第一天套用的是期初資產，TWR 從第二天才開始算，不受影響。
+        netFlow += signed;
         ti += 1;
       }
 

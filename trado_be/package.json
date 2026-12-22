@@ -9,7 +9,7 @@
     "dev": "nodemon index.js",
     "build": "prisma generate && prisma migrate deploy",
     "postinstall": "prisma generate",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/",
     "seed": "node prisma/seed.js"
   },
   "prisma": {

@@ -49,13 +49,17 @@ const parseRow = (row) => {
   if (!Array.isArray(row) || row.length < 7) return null;
   const date = parseRocDate(row[0]);
   if (!date) return null;
+  const close = num(row[6]);
+  // 暫停交易、無成交的日子，交易所回傳 "--"，num() 會轉成 0。
+  // 寫進去就變成「收盤價 0」，持股市值當天直接掉到 0、隔天又彈回來（TD-124）
+  if (!(close > 0)) return null;
   return {
     date,
     volume: Math.trunc(num(row[1])),
     open: num(row[3]),
     high: num(row[4]),
     low: num(row[5]),
-    close: num(row[6]),
+    close,
   };
 };
 
