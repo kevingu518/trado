@@ -8,6 +8,7 @@ import { calculateFee, calculateTax } from '../utils/feeCalculator.js';
 import { buildTradeWhere, buildTradeOrderBy } from '../utils/tradeFilter.js';
 import { buildFingerprint } from '../utils/tradeFields.js';
 import { computeTradeR } from './RiskService.js';
+import { computePositionMetrics } from '../utils/tradeMetrics.js';
 
 /**
  * 已平倉交易才給 R 值：R 需要「出場均價」才成立，
@@ -617,100 +618,13 @@ class TradeService {
       };
     }
 
-    // 計算總股數和總成本
-    let totalShares = 0;
-    let totalCost = 0; // 總成本（含手續費）
-    let totalFee = 0; // 總手續費
-    let totalTax = 0; // 總證交稅
-    let totalBuyCost = 0; // 買入總成本（不含手續費）
-    let totalSellRevenue = 0; // 賣出總收入（不含手續費）
-    let totalSellShares = 0; // 賣出總股數
-    let totalSellValue = 0; // 賣出成交總額（股數 × 價格）
-
-    for (const adj of adjustments) {
-      const shares = adj.shares;
-      const price = parseFloat(adj.price);
-      const fee = adj.fee || 0;
-      const tax = adj.tax || 0;
-      totalFee += fee; // 累加所有手續費
-      totalTax += tax; // 累加所有證交稅
-
-      if (adj.action === 'buy') {
-        // 買入：增加股數和成本
-        totalShares += shares;
-        totalCost += (shares * price) + fee;
-        totalBuyCost += shares * price;
-      } else if (adj.action === 'sell') {
-        // 賣出：減少股數，成本按當前平均成本計算
-        totalSellRevenue += shares * price;
-        totalSellShares += shares;
-        totalSellValue += shares * price;
-        if (totalShares > 0) {
-          const avgCostPerShare = totalCost / totalShares;
-          const sharesToSell = Math.min(shares, totalShares);
-          totalShares -= sharesToSell;
-          totalCost -= (sharesToSell * avgCostPerShare) + fee;
-        }
-      }
-    }
-
-    // 計算平均價格（保留小數點後2位）
-    const avgPrice = totalShares > 0
-      ? parseFloat((totalCost / totalShares).toFixed(2))
-      : null;
-
-    // 計算平均賣價（加權平均，不含手續費/稅）
-    const avgSellPrice = totalSellShares > 0
-      ? parseFloat((totalSellValue / totalSellShares).toFixed(2))
-      : null;
-
-    // 計算總價值（總股數 * 平均價格）
-    const totalValue = totalShares > 0 && avgPrice
-      ? parseFloat((totalShares * avgPrice).toFixed(2))
-      : null;
-
-    // 計算建倉次數（根據 direction 判斷）
-    let entryCount = 0;
-    if (currentTrade.direction === 'long') {
-      // 多單：計算 buy 的次數
-      entryCount = adjustments.filter(adj => adj.action === 'buy').length;
-    } else if (currentTrade.direction === 'short') {
-      // 空單：計算 sell 的次數
-      entryCount = adjustments.filter(adj => adj.action === 'sell').length;
-    } else {
-      // 容錯處理：如果 direction 不是預期值，根據第一個 adjustment 的 action 判斷
-      if (adjustments.length > 0) {
-        const firstAction = adjustments[0].action;
-        if (firstAction === 'buy') {
-          // 如果第一個是 buy，假設是多單，計算 buy 的次數
-          entryCount = adjustments.filter(adj => adj.action === 'buy').length;
-        } else if (firstAction === 'sell') {
-          // 如果第一個是 sell，假設是空單，計算 sell 的次數
-          entryCount = adjustments.filter(adj => adj.action === 'sell').length;
-        }
-      }
-    }
-
-    // 計算持有時間（天數）
-    let holdingDuration = null;
-    if (adjustments.length > 0) {
-      const firstTimestamp = adjustments[0].timestamp;
-      const endTime = currentTrade.closedAt || new Date();
-      const diffMs = endTime - firstTimestamp;
-      const diffDays = diffMs / (1000 * 60 * 60 * 24);
-      holdingDuration = Math.max(0, parseFloat((Math.round(diffDays * 10) / 10).toFixed(1))); // 保留小數點後1位，最小為 0
-    }
-
-    // 判斷是否應該自動設為 closed（倉位為 0）
-    const shouldBeClosed = totalShares === 0;
-
-    // 計算損益（僅在已平倉時計算）
-    let grossProfitLoss = null;
-    let netProfitLoss = null;
-    if (shouldBeClosed && adjustments.length > 0) {
-      grossProfitLoss = Math.round(totalSellRevenue - totalBuyCost);
-      netProfitLoss = Math.round(grossProfitLoss - totalFee - totalTax);
-    }
+    const {
+      totalShares, avgPrice, avgSellPrice, totalValue, totalFee, totalTax,
+      entryCount, holdingDuration, shouldBeClosed, grossProfitLoss, netProfitLoss,
+    } = computePositionMetrics(adjustments, {
+      direction: currentTrade.direction,
+      closedAt: currentTrade.closedAt,
+    });
 
     // 準備更新資料
     const updateData = {
