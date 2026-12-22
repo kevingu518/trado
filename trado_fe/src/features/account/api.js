@@ -38,9 +38,13 @@ export const accountAPI = {
   withdraw: (data) =>
     request.post('/account/withdraw', data),
 
-  // 設定現金餘額
+  // 設定現金餘額（可指定校準日期）
   setCashBalance: (data) =>
     request.put('/account/cash-balance', data),
+
+  // 現金健檢：是否曾經變負、從哪天開始、建議補登金額
+  getCashHealth: () =>
+    request.get('/account/cash-health'),
 
   // ========== 交易設定相關 ==========
   // 取得交易設定

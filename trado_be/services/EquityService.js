@@ -54,6 +54,69 @@ const stdev = (arr) => {
 };
 
 /**
+ * 帳務異動對現金的影響（正 = 現金增加）。
+ * adjust 是「帶日期的現金校準」，金額本身就帶正負號，與入金出金不同。
+ */
+export const signedCashAmount = (t) => {
+  if (t.type === 'deposit' || t.type === 'adjust') return t.amount;
+  return -t.amount;
+};
+
+/**
+ * 從帳本逐日推算現金，找出現金變負的區間與建議補登金額（純函式，方便測試）
+ *
+ * 順序與 buildSeries 一致：同一天先套用入出金，再套用成交；只看每日收盤後的現金。
+ * 建議補登金額 = 最低現金的絕對值，補在「首次變負的那天」，之後所有日子的現金都會被墊高同樣金額，
+ * 所以補完之後最低現金剛好為 0。
+ */
+export const computeCashHealth = ({ cashAdjustment = 0, fills = [], txns = [] }) => {
+  const dates = [...new Set([...fills.map((f) => f.date), ...txns.map((t) => t.date)])].sort();
+  let cash = cashAdjustment;
+  let fi = 0;
+  let ti = 0;
+  let firstNegativeDate = null;
+  let minCash = cash;
+  let minCashDate = null;
+  let negativeDays = 0;
+
+  for (const day of dates) {
+    while (ti < txns.length && txns[ti].date <= day) {
+      cash += signedCashAmount(txns[ti]);
+      ti += 1;
+    }
+    while (fi < fills.length && fills[fi].date <= day) {
+      const f = fills[fi];
+      const gross = f.shares * f.price;
+      if (f.action === 'buy') cash -= gross + f.fee;
+      else if (f.action === 'sell') cash += gross - f.fee - f.tax;
+      fi += 1;
+    }
+    const rounded = Math.round(cash);
+    if (rounded < 0) {
+      negativeDays += 1;
+      if (!firstNegativeDate) firstNegativeDate = day;
+    }
+    if (minCashDate === null || rounded < minCash) {
+      minCash = rounded;
+      minCashDate = day;
+    }
+  }
+
+  const currentCash = Math.round(cash);
+  const hasIssue = firstNegativeDate !== null;
+  return {
+    hasIssue,
+    currentCash,
+    minCash: dates.length ? minCash : currentCash,
+    minCashDate,
+    firstNegativeDate,
+    negativeDays,
+    suggestedDeposit: hasIssue ? Math.abs(minCash) : 0,
+    suggestedDate: firstNegativeDate,
+  };
+};
+
+/**
  * 去掉無效價格列（收盤價 <= 0 或不是數字）。
  * 這種列是抓價時把暫停交易日寫成 0 造成的；留著會讓持股市值當天歸零，
  * 改用「前一個有效收盤價」才是停牌時合理的評價。
@@ -185,8 +248,9 @@ class EquityService {
         direction: f.trade?.direction || 'long',
       })),
       txns: txns
-        // set_balance 只是 log，實際金額已反映在 cashAdjustment
-        .filter((t) => t.type === 'deposit' || t.type === 'withdraw')
+        // set_balance 只是舊版 log，實際金額已反映在 cashAdjustment；
+        // adjust 是新版帶日期的現金校準，要參與計算
+        .filter((t) => t.type === 'deposit' || t.type === 'withdraw' || t.type === 'adjust')
         .map((t) => ({ date: toIso(t.date), type: t.type, amount: t.amount })),
     };
   }
@@ -246,7 +310,7 @@ class EquityService {
     }
     for (const t of ledger.txns) {
       if (t.date > endDate) continue; // 期末之後的出入金不屬於這個期間
-      flows.push({ date: t.date, amount: t.type === 'deposit' ? -t.amount : t.amount });
+      flows.push({ date: t.date, amount: -signedCashAmount(t) });
     }
     flows.push({ date: endDate, amount: endValue });
 
@@ -346,7 +410,7 @@ class EquityService {
       let netFlow = 0;
       while (ti < ledger.txns.length && ledger.txns[ti].date <= day) {
         const t = ledger.txns[ti];
-        const signed = t.type === 'deposit' ? t.amount : -t.amount;
+        const signed = signedCashAmount(t);
         cash += signed;
         // 這一輪新套用的出入金都算「當期外部現金流」，包含落在週末、假日的：
         // 週五到下個交易日之間的入金屬於下個交易日。只認「日期等於當天」會漏掉它，
@@ -627,7 +691,7 @@ class EquityService {
     let cash = ledger.cashAdjustment;
     for (const t of ledger.txns) {
       if (iso && t.date > iso) break;
-      cash += t.type === 'deposit' ? t.amount : -t.amount;
+      cash += signedCashAmount(t);
     }
     for (const f of ledger.fills) {
       if (iso && f.date > iso) break;
@@ -636,6 +700,14 @@ class EquityService {
       else if (f.action === 'sell') cash += gross - f.fee - f.tax;
     }
     return Math.round(cash);
+  }
+
+  /**
+   * 現金健檢：現金是否曾經變負、從哪天開始、建議補登多少入金
+   */
+  async getCashHealth(userId) {
+    const ledger = await this._loadLedger(userId);
+    return computeCashHealth(ledger);
   }
 
   /**

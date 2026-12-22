@@ -1,6 +1,6 @@
 // src/features/trades/components/AddPositionModal.jsx
 import React, { useEffect } from 'react'
-import { Modal, Form, Input, DatePicker, InputNumber, Button, Space, message, Segmented } from 'antd'
+import { Modal, Form, Input, DatePicker, InputNumber, Button, Space, message, Segmented, Switch } from 'antd'
 import dayjs from 'dayjs'
 import { PlusOutlined } from '@ant-design/icons'
 import PreTradeCheckCard from './PreTradeCheckCard'
@@ -24,6 +24,7 @@ const AddPositionModal = ({
   const sharesValue = Form.useWatch('shares', form)
   const priceValue = Form.useWatch('price', form)
   const stopLossValue = Form.useWatch('stopLoss', form)
+  const withDeposit = Form.useWatch('withDeposit', form)
 
   // 只有「加碼」（多單買進／空單賣出）才檢查；減碼與平倉不增加風險
   const direction = selectedRecord?.direction === 'short' ? 'short' : 'long'
@@ -55,15 +56,29 @@ const AddPositionModal = ({
     visible && !!selectedRecord,
   )
 
+  // 只有買進會花現金，賣出只會增加現金，所以只有買進才提供「同步補入金」
+  const canDeposit = actionValue === 'buy'
+
   useEffect(() => {
     if (visible) {
       form.resetFields()
       form.setFieldsValue({
         date: dayjs(),
         action: selectedRecord?.direction === 'short' ? 'sell' : 'buy',
+        withDeposit: false,
       })
     }
   }, [visible, form, selectedRecord])
+
+  // 開啟「同步補入金」時，預設金額帶入買進成本（股數 × 價格），之後使用者可自行調整
+  useEffect(() => {
+    if (withDeposit && sharesValue && priceValue) {
+      const current = form.getFieldValue('depositAmount')
+      if (current == null || current === '') {
+        form.setFieldsValue({ depositAmount: Math.round(sharesValue * priceValue) })
+      }
+    }
+  }, [withDeposit, sharesValue, priceValue, form])
 
   // 處理保存
   const handleSave = async () => {
@@ -76,6 +91,14 @@ const AddPositionModal = ({
         date: values.date, // 保持 dayjs 物件，DTO 會處理轉換
         stopLoss: values.stopLoss || null, // 停損價可能為空
         note: values.note || null, // 備註可能為空
+        deposit: canDeposit && values.withDeposit && values.depositAmount > 0
+          ? {
+              amount: values.depositAmount,
+              date: values.date ? values.date.format('YYYY-MM-DD') : null,
+              method: null,
+              notes: '補單同步入金',
+            }
+          : null,
       }
 
       // 加碼才做下單前檢查；有違規時請使用者確認（檢查失敗不阻擋）
@@ -254,6 +277,41 @@ const AddPositionModal = ({
             />
           </Form.Item>
         </div>
+
+        {canDeposit && (
+          <div className={`deposit-block ${withDeposit ? 'is-expanded' : ''}`}>
+            <Form.Item name="withDeposit" valuePropName="checked" className="deposit-toggle">
+              <Space align="center">
+                <Switch
+                  size="small"
+                  checked={!!withDeposit}
+                  onChange={(checked) => form.setFieldsValue({ withDeposit: checked })}
+                />
+                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>同步補入金</span>
+              </Space>
+            </Form.Item>
+
+            {withDeposit && (
+              <Form.Item
+                label="入金金額"
+                name="depositAmount"
+                rules={[
+                  { required: true, message: '請輸入入金金額' },
+                  { type: 'number', min: 1, message: '入金金額必須大於 0' },
+                ]}
+                extra="這筆買進的資金來源還沒登記入金時使用；預設為買進成本（股數 × 價格），可自行調整"
+              >
+                <InputNumber
+                  placeholder="入金金額"
+                  style={{ width: '100%', borderRadius: '4px' }}
+                  min={1}
+                  precision={0}
+                  addonBefore="$"
+                />
+              </Form.Item>
+            )}
+          </div>
+        )}
 
         </div>
 

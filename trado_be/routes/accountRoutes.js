@@ -13,6 +13,7 @@ router.post('/withdraw', asyncHandler(accountController.withdraw));
 router.get('/balance/history', asyncHandler(accountController.getBalanceHistory));
 router.get('/trade-settings', asyncHandler(accountController.getTradeSettings));
 router.put('/trade-settings', asyncHandler(accountController.updateTradeSettings));
+router.get('/cash-health', asyncHandler(accountController.getCashHealth));
 router.put('/cash-balance', asyncHandler(accountController.setCashBalance));
 
 export default router;

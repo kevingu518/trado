@@ -93,6 +93,10 @@ export const positionDTO = {
     if (frontendPosition.note !== undefined && frontendPosition.note !== null && frontendPosition.note !== '') {
       payload.note = frontendPosition.note
     }
+    // 同步補入金：後端會和這筆成交寫在同一個交易裡
+    if (frontendPosition.deposit && frontendPosition.deposit.amount > 0) {
+      payload.deposit = frontendPosition.deposit
+    }
 
     return payload
   },

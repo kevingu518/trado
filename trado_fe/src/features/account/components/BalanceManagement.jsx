@@ -3,7 +3,8 @@ import React, { useState } from 'react';
 import { Button, Space, Table, Tag, DatePicker, Modal, InputNumber, Statistic } from 'antd';
 import { PlusOutlined, MinusOutlined, EditOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { useBalance, useBalanceHistory } from '../hooks/useAccount';
+import { useBalance, useBalanceHistory, useCashHealth } from '../hooks/useAccount';
+import CashHealthBanner from './CashHealthBanner';
 import DepositModal from './DepositModal';
 import WithdrawModal from './WithdrawModal';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -19,14 +20,19 @@ const BalanceManagement = () => {
   const [cashModalOpen, setCashModalOpen] = useState(false);
   const [cashInput, setCashInput] = useState(null);
   const [dateRange, setDateRange] = useState(null);
+  const [cashDate, setCashDate] = useState(dayjs());
+  const [depositInitial, setDepositInitial] = useState(null);
+  const { health, fetchHealth } = useCashHealth();
 
   // 處理入金
   const handleDeposit = async (data) => {
     try {
       await deposit(data);
       setDepositModalOpen(false);
+      setDepositInitial(null);
       await fetchBalance();
       await fetchHistory();
+      await fetchHealth();
     } catch (error) {
       // 錯誤已在 hook 中處理
     }
@@ -39,6 +45,7 @@ const BalanceManagement = () => {
       setWithdrawModalOpen(false);
       await fetchBalance();
       await fetchHistory();
+      await fetchHealth();
     } catch (error) {
       // 錯誤已在 hook 中處理
     }
@@ -48,10 +55,12 @@ const BalanceManagement = () => {
   const handleSetCashBalance = async () => {
     if (cashInput == null || cashInput < 0) return;
     try {
-      await setCashBalance(cashInput);
+      await setCashBalance(cashInput, cashDate ? cashDate.format('YYYY-MM-DD') : null);
       setCashModalOpen(false);
       setCashInput(null);
       await fetchBalance();
+      await fetchHistory();
+      await fetchHealth();
     } catch (error) {
       // 錯誤已在 hook 中處理
     }
@@ -92,6 +101,15 @@ const BalanceManagement = () => {
           );
         }
 
+        // 校準金額帶正負號：正 = 帳上現金比帳本多，負 = 比帳本少
+        if (record.type === 'adjust') {
+          return (
+            <span style={{ fontWeight: 'bold' }}>
+              {amount >= 0 ? '+' : '-'}NT$ {mask(Math.abs(amount).toLocaleString())}
+            </span>
+          );
+        }
+
         const depositColor = colorThemes.red.primary;
         const withdrawColor = colorThemes.green.primary;
 
@@ -117,8 +135,8 @@ const BalanceManagement = () => {
       dataIndex: 'type',
       key: 'type',
       render: (type) => {
-        const labels = { deposit: '入金', withdraw: '出金', set_balance: '設定餘額' };
-        const colors = { deposit: 'red', withdraw: 'green', set_balance: 'blue' };
+        const labels = { deposit: '入金', withdraw: '出金', set_balance: '設定餘額', adjust: '現金校準' };
+        const colors = { deposit: 'red', withdraw: 'green', set_balance: 'blue', adjust: 'blue' };
         return <Tag color={colors[type] || 'default'}>{labels[type] || type}</Tag>;
       },
     },
@@ -141,6 +159,19 @@ const BalanceManagement = () => {
 
   return (
     <div>
+      <CashHealthBanner
+        health={health}
+        style={{ marginBottom: 24 }}
+        onFix={() => {
+          setDepositInitial({
+            amount: health.suggestedDeposit,
+            date: health.suggestedDate,
+            notes: '補登入金（現金健檢建議）',
+          });
+          setDepositModalOpen(true);
+        }}
+      />
+
       {/* 當前現金餘額 */}
       <div style={{ marginBottom: 24 }}>
         <Statistic
@@ -157,6 +188,7 @@ const BalanceManagement = () => {
           icon={<EditOutlined />}
           onClick={() => {
             setCashInput(balance.balance);
+            setCashDate(dayjs());
             setCashModalOpen(true);
           }}
           style={{ borderRadius: '4px' }}
@@ -166,7 +198,10 @@ const BalanceManagement = () => {
         <Button
           type="primary"
           icon={<PlusOutlined />}
-          onClick={() => setDepositModalOpen(true)}
+          onClick={() => {
+            setDepositInitial(null);
+            setDepositModalOpen(true);
+          }}
           style={{ borderRadius: '4px' }}
         >
           入金
@@ -210,9 +245,13 @@ const BalanceManagement = () => {
       {/* 入金 Modal */}
       <DepositModal
         open={depositModalOpen}
-        onCancel={() => setDepositModalOpen(false)}
+        onCancel={() => {
+          setDepositModalOpen(false);
+          setDepositInitial(null);
+        }}
         onOk={handleDeposit}
         loading={loading}
+        initial={depositInitial}
       />
 
       {/* 出金 Modal */}
@@ -235,8 +274,17 @@ const BalanceManagement = () => {
         cancelText="取消"
       >
         <p style={{ marginBottom: 16, color: '#666' }}>
-          輸入你券商帳戶目前的現金餘額，系統會據此計算總資產。
+          輸入你券商帳戶在<b>指定日期</b>的實際現金餘額。系統會算出帳本在那天的現金，
+          把差額記成一筆從那天起生效的校準，不會改動更早的歷史。
         </p>
+        <DatePicker
+          style={{ width: '100%', marginBottom: 12 }}
+          format="YYYY-MM-DD"
+          value={cashDate}
+          allowClear={false}
+          onChange={setCashDate}
+          disabledDate={(current) => current && current > dayjs().endOf('day')}
+        />
         <InputNumber
           style={{ width: '100%' }}
           size="large"

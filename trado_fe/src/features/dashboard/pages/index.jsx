@@ -7,6 +7,8 @@ import AlertSummaryStrip from '../../risk/components/AlertSummaryStrip'
 import AssetTodayCard from '../components/AssetTodayCard'
 import RiskOverviewCard from '../components/RiskOverviewCard'
 import PerformanceTrendCard from '../components/PerformanceTrendCard'
+import CashHealthBanner from '../../account/components/CashHealthBanner'
+import { useCashHealth } from '../../account/hooks/useAccount'
 
 const Dashboard = () => {
   const navigate = useNavigate()
@@ -21,6 +23,7 @@ const Dashboard = () => {
 
   // 首屏只跟著 benchmark 變（AC-10：期間切換不影響今日類區塊）
   const { data: overview, loading: overviewLoading, error: overviewError } = useDashboardOverview(benchmark)
+  const { health: cashHealth } = useCashHealth()
 
   return (
     <div className="Dashboard">
@@ -39,6 +42,12 @@ const Dashboard = () => {
           />
         </div>
       </div>
+
+      <CashHealthBanner
+        health={cashHealth}
+        style={{ marginBottom: 16 }}
+        onFix={() => navigate('/settings?tab=balance')}
+      />
 
       {/* 左欄看錢與績效，右欄看風險。「今日需要關注」等 TD-119 有內容再加回來 */}
       <div className="dashboard-overview-row">

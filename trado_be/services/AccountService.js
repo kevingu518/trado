@@ -60,8 +60,9 @@ class AccountService {
       },
     });
 
-    // 觸發當天快照更新
+    // 觸發當天快照更新，補登過去的入金時，之後每天的快照也要跟著重算
     await this.createOrUpdateSnapshot(userId, new Date(date));
+    await this._rebuildSnapshotsFrom(userId, date);
 
     return this.getBalance(userId);
   }
@@ -93,8 +94,9 @@ class AccountService {
       },
     });
 
-    // 觸發當天快照更新
+    // 觸發當天快照更新，補登過去的出金時，之後每天的快照也要跟著重算
     await this.createOrUpdateSnapshot(userId, new Date(date));
+    await this._rebuildSnapshotsFrom(userId, date);
 
     return this.getBalance(userId);
   }
@@ -261,42 +263,68 @@ class AccountService {
   }
 
   /**
-   * 設定現金餘額 — 用戶輸入實際帳上現金，系統反算 cashAdjustment
+   * 設定現金餘額（帶日期的校準）
+   *
+   * 用戶輸入「某一天」券商帳上的實際現金，系統算出那天帳本上的現金，
+   * 差額記成一筆從該日起生效的 adjust。舊版是反推一個沒有日期的補正值，
+   * 等於假設那筆錢從第一天就存在，會改寫整段歷史。
    */
-  async setCashBalance(userId, targetBalance) {
+  async setCashBalance(userId, targetBalance, date = null) {
     if (targetBalance == null || isNaN(targetBalance)) {
       throw new AppError('balance is required and must be a number', 400);
     }
 
+    const today = todayTaipeiIso();
+    const iso = date ? String(date).slice(0, 10) : today;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || Number.isNaN(new Date(iso).getTime())) {
+      throw new AppError('date must be YYYY-MM-DD', 400);
+    }
+    if (iso > today) {
+      throw new AppError('date cannot be in the future', 400);
+    }
+
     const target = Math.round(Number(targetBalance));
+    const cashAtDate = await EquityService.computeCash(userId, iso);
+    const delta = target - cashAtDate;
 
-    // 算出不含 cashAdjustment 的原始現金
-    const rawCash = await this._computeRawCashBalance(userId);
-
-    // 反算需要的 adjustment
-    const cashAdjustment = target - rawCash;
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: { cashAdjustment },
-    });
-
-    // 建立紀錄（type: set_balance，不參與動態計算，純 log）
-    await prisma.accountTransaction.create({
-      data: {
-        userId,
-        type: 'set_balance',
-        amount: target,
-        balance: target,
-        notes: '設定現金餘額',
-        date: new Date(),
-      },
-    });
-
-    // 立即做快照
-    await this.createOrUpdateSnapshot(userId, new Date());
+    // 帳本與實際一致就不需要校準，避免留下一筆 0 元紀錄
+    if (delta !== 0) {
+      await prisma.accountTransaction.create({
+        data: {
+          userId,
+          type: 'adjust',
+          amount: delta,
+          balance: target,
+          notes: '現金校準',
+          date: new Date(iso),
+        },
+      });
+      await this.createOrUpdateSnapshot(userId, new Date(iso));
+      await this._rebuildSnapshotsFrom(userId, iso);
+    }
 
     return this.getBalance(userId);
+  }
+
+  /**
+   * 現金健檢：是否曾經變負、從哪天開始、建議補登多少入金
+   */
+  async getCashHealth(userId) {
+    return EquityService.getCashHealth(userId);
+  }
+
+  /**
+   * 從某天起重建快照。只有補登過去日期的資金異動才需要；
+   * 重建失敗不應該讓入金本身失敗，記錄後略過。
+   */
+  async _rebuildSnapshotsFrom(userId, date) {
+    const iso = new Date(date).toISOString().slice(0, 10);
+    if (iso >= todayTaipeiIso()) return;
+    try {
+      await EquityService.rebuildSnapshots(userId, { from: iso });
+    } catch (err) {
+      console.error(`[AccountService] 重建快照失敗 user=${userId} from=${iso}:`, err.message);
+    }
   }
 
   /**
@@ -306,18 +334,6 @@ class AccountService {
   async _computeCashBalance(userId) {
     // 公式集中在 EquityService.computeCash，避免現金計算出現兩份會各自漂移的實作
     return EquityService.computeCash(userId);
-  }
-
-  /**
-   * 計算不含 cashAdjustment 的原始現金值（內部用，設定現金時反算 adjustment）
-   */
-  async _computeRawCashBalance(userId) {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { cashAdjustment: true },
-    });
-    const total = await EquityService.computeCash(userId);
-    return total - Math.round(user?.cashAdjustment || 0);
   }
 }
 

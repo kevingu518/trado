@@ -1,6 +1,7 @@
 import prisma from '../config/database.js';
 import { NotFoundError, AppError } from '../errors/index.js';
 import tradeService from './TradeService.js';
+import AccountService from './AccountService.js';
 import PreTradeCheckService from './PreTradeCheckService.js';
 import { calculateFee, calculateTax } from '../utils/feeCalculator.js';
 import { buildFingerprint } from '../utils/tradeFields.js';
@@ -72,7 +73,10 @@ class PositionAdjustmentService {
     });
   }
 
-  async createAdjustment(tradeId, data, userId) {
+  async createAdjustment(tradeId, rawData, userId) {
+    // 「同步補入金」不是 PositionAdjustment 的欄位，先抽出來
+    const { deposit, ...data } = rawData || {};
+
     // 確認交易存在且屬於該用戶
     const trade = await prisma.trade.findUnique({
       where: { id: tradeId },
@@ -142,7 +146,30 @@ class PositionAdjustmentService {
         })
       : null;
 
-    const adjustment = await prisma.positionAdjustment.create({
+    // 同步補入金：和這筆成交一起成功或一起失敗
+    let depositPayload = null;
+    if (deposit) {
+      const amount = Math.round(Number(deposit.amount));
+      if (!amount || amount <= 0) {
+        throw new AppError('Deposit amount must be greater than 0', 400);
+      }
+      const currentBalance = await AccountService._computeCashBalance(userId);
+      depositPayload = {
+        userId,
+        type: 'deposit',
+        amount,
+        balance: currentBalance + amount,
+        method: deposit.method || null,
+        notes: deposit.notes || '補單同步入金',
+        date: deposit.date ? new Date(deposit.date) : new Date(processedData.timestamp || Date.now()),
+      };
+    }
+
+    const adjustment = await prisma.$transaction(async (tx) => {
+      if (depositPayload) {
+        await tx.accountTransaction.create({ data: depositPayload });
+      }
+      return tx.positionAdjustment.create({
       data: {
         ...processedData,
         // 前端送來的稽核欄位一律丟棄，以後端重算為準
@@ -157,10 +184,16 @@ class PositionAdjustmentService {
           price: processedData.price,
         }),
       },
+      });
     });
 
     // 建立後自動計算並更新 Trade 的 totalShares 和 avgPrice
     await tradeService.calculateTradeMetrics(tradeId);
+
+    // 補登過去日期的入金時，入金日之後的快照要重算
+    if (depositPayload) {
+      await AccountService._rebuildSnapshotsFrom(userId, depositPayload.date);
+    }
 
     return adjustment;
   }
