@@ -27,6 +27,7 @@ export const useTradeCost = (params, enabled = true) => {
           direction: params.direction === 'short' ? 'short' : 'long',
           tradeId: params.tradeId || null,
           date: params.date || null,
+          symbol: params.symbol || null,
         }
       : null,
   )

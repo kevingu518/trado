@@ -40,6 +40,7 @@ const AddTradeModal = ({
   const strategyValue = Form.useWatch('strategy', form)
   const positionPrice = Form.useWatch('positionPrice', form)
   const symbolValue = Form.useWatch('symbol', form)
+  const openDateValue = Form.useWatch('createdAt', form)
 
   // 獲取策略列表（只獲取啟用的策略）
   const { data: strategiesData, loading: strategiesLoading } = useStrategies(
@@ -86,6 +87,8 @@ const AddTradeModal = ({
       shares: positionShares,
       price: positionPrice,
       direction: directionValue,
+      symbol: symbolValue,
+      date: openDateValue ? openDateValue.format('YYYY-MM-DD') : null,
     },
     preTradeEnabled,
   )

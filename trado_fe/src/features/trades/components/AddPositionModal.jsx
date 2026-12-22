@@ -51,6 +51,7 @@ const AddPositionModal = ({
       price: priceValue,
       direction,
       tradeId: selectedRecord?.id || selectedRecord?.key || null,
+      symbol: selectedRecord?.symbol || null,
       date: dateValue ? dateValue.format('YYYY-MM-DD') : null,
     },
     visible && !!selectedRecord,

@@ -1,6 +1,7 @@
 import prisma from '../config/database.js';
 import { AppError } from '../errors/index.js';
 import { calculateFee, calculateTax, FEE_RATE, MIN_FEE } from '../utils/feeCalculator.js';
+import PriceSanityService from './PriceSanityService.js';
 
 /**
  * 下單成本試算：成交金額、手續費、證交稅、現金流向、損益兩平價。
@@ -29,7 +30,8 @@ const normalize = (raw = {}) => {
   const direction = raw.direction === 'short' ? 'short' : 'long';
   const tradeId = typeof raw.tradeId === 'string' && raw.tradeId ? raw.tradeId : null;
   const date = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw.date) ? raw.date.slice(0, 10) : null;
-  return { action, shares, price, direction, tradeId, date };
+  const symbol = typeof raw.symbol === 'string' && raw.symbol.trim() ? raw.symbol.trim().slice(0, 20) : null;
+  return { action, shares, price, direction, tradeId, date, symbol };
 };
 
 /** 二分搜尋：f 在 [lo, hi] 單調遞增，找最小的 x 使 f(x) >= target（進位到分）；hi 也達不到就回 null */
@@ -138,7 +140,23 @@ class TradeCostService {
       isDayTrade = sameDayBuy !== null;
     }
 
-    return computeCost(input, discount, isDayTrade);
+    // 價格合理性：標的優先用傳入的，沒有就從 tradeId 查；查不到或比對失敗都不影響試算
+    let priceCheck = null;
+    try {
+      let symbol = input.symbol;
+      if (!symbol && input.tradeId) {
+        const trade = await prisma.trade.findFirst({
+          where: { id: input.tradeId, userId },
+          select: { symbol: true },
+        });
+        symbol = trade?.symbol || null;
+      }
+      priceCheck = await PriceSanityService.check(symbol, input.price, input.date);
+    } catch (err) {
+      console.warn('[TradeCostService] 價格合理性檢查失敗：', err.message);
+    }
+
+    return { ...computeCost(input, discount, isDayTrade), priceCheck };
   }
 }
 

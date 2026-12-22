@@ -65,6 +65,11 @@ const TradeCostCard = ({ cost, ready, error }) => {
 
     body = (
       <>
+        {cost.priceCheck && (
+          <div className="tradecost-warn" role="alert">
+            {cost.priceCheck.message}
+          </div>
+        )}
         <dl className="tradecost-list">
           {rows.map((r) => (
             <div key={r.label} className={`tradecost-row ${r.strong ? 'is-strong' : ''}`}>
