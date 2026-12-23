@@ -1,6 +1,11 @@
 import prisma from '../config/database.js';
 import { AppError } from '../errors/index.js';
 import { FEE_RATE, MIN_FEE, TAX_RATE, DAY_TRADE_TAX_RATE } from '../utils/feeCalculator.js';
+import EquityService from './EquityService.js';
+import { DEFAULT_BENCHMARK } from '../utils/benchmarks.js';
+
+const todayTaipeiIso = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
 
 class AccountService {
   /**
@@ -55,8 +60,9 @@ class AccountService {
       },
     });
 
-    // 觸發當天快照更新
+    // 觸發當天快照更新，補登過去的入金時，之後每天的快照也要跟著重算
     await this.createOrUpdateSnapshot(userId, new Date(date));
+    await this._rebuildSnapshotsFrom(userId, date);
 
     return this.getBalance(userId);
   }
@@ -88,8 +94,9 @@ class AccountService {
       },
     });
 
-    // 觸發當天快照更新
+    // 觸發當天快照更新，補登過去的出金時，之後每天的快照也要跟著重算
     await this.createOrUpdateSnapshot(userId, new Date(date));
+    await this._rebuildSnapshotsFrom(userId, date);
 
     return this.getBalance(userId);
   }
@@ -145,40 +152,32 @@ class AccountService {
 
   /**
    * 建立或更新某天的資產快照
+   *
+   * 持倉以「該日收盤價 × 股數」評價（mark-to-market）。舊版用 Trade.totalValue，
+   * 那其實是持倉成本，行情漲跌完全反映不到總資產上，導致總資產曲線是階梯狀、
+   * 回撤永遠為 0。評價邏輯集中在 EquityService，避免各處算法分歧。
    */
   async createOrUpdateSnapshot(userId, date) {
-    const snapshotDate = new Date(date.toISOString().slice(0, 10));
+    const isoDate = new Date(date).toISOString().slice(0, 10);
+    const snapshotDate = new Date(`${isoDate}T00:00:00.000Z`);
 
-    // 取得動態計算的現金餘額（含交易成本）
-    const cashBalance = await this._computeCashBalance(userId);
-
-    // 計算持倉市值（open trades 的 totalValue 之和）
-    const openTrades = await prisma.trade.findMany({
-      where: { userId, status: 'open' },
-      select: { totalValue: true },
-    });
-
-    const positionValue = openTrades.reduce((sum, t) => {
-      return sum + (t.totalValue ? Number(t.totalValue) : 0);
-    }, 0);
-
-    const totalAssets = cashBalance + Math.round(positionValue);
+    const valuation = await EquityService.getValuation(userId, isoDate);
 
     await prisma.balanceSnapshot.upsert({
       where: {
         userId_date: { userId, date: snapshotDate },
       },
       update: {
-        cashBalance,
-        positionValue: Math.round(positionValue),
-        totalAssets,
+        cashBalance: valuation.cashBalance,
+        positionValue: valuation.marketValue,
+        totalAssets: valuation.totalAssets,
       },
       create: {
         userId,
         date: snapshotDate,
-        cashBalance,
-        positionValue: Math.round(positionValue),
-        totalAssets,
+        cashBalance: valuation.cashBalance,
+        positionValue: valuation.marketValue,
+        totalAssets: valuation.totalAssets,
       },
     });
   }
@@ -187,7 +186,21 @@ class AccountService {
    * 為所有活躍用戶建立每日快照（定時任務用）
    */
   async createDailySnapshotsForAllUsers() {
-    const today = new Date();
+    const todayIso = todayTaipeiIso();
+    const today = new Date(`${todayIso}T00:00:00.000Z`);
+
+    // 休市日（或抓價 job 還沒寫入今天收盤價）不寫快照：
+    // 寫了會變成一筆「今天沒有變動」的假紀錄，把資產曲線壓平
+    const benchmark = await prisma.stockPrice.findUnique({
+      where: {
+        symbol_date: { symbol: DEFAULT_BENCHMARK, date: today },
+      },
+      select: { close: true },
+    });
+    if (!benchmark) {
+      console.log(`[SnapshotJob] ${todayIso} 無 ${DEFAULT_BENCHMARK} 收盤價（休市或抓價未完成），跳過快照`);
+      return;
+    }
 
     // 找所有有出入金記錄或有交易的用戶
     const userIds = await prisma.$queryRaw`
@@ -250,42 +263,68 @@ class AccountService {
   }
 
   /**
-   * 設定現金餘額 — 用戶輸入實際帳上現金，系統反算 cashAdjustment
+   * 設定現金餘額（帶日期的校準）
+   *
+   * 用戶輸入「某一天」券商帳上的實際現金，系統算出那天帳本上的現金，
+   * 差額記成一筆從該日起生效的 adjust。舊版是反推一個沒有日期的補正值，
+   * 等於假設那筆錢從第一天就存在，會改寫整段歷史。
    */
-  async setCashBalance(userId, targetBalance) {
+  async setCashBalance(userId, targetBalance, date = null) {
     if (targetBalance == null || isNaN(targetBalance)) {
       throw new AppError('balance is required and must be a number', 400);
     }
 
+    const today = todayTaipeiIso();
+    const iso = date ? String(date).slice(0, 10) : today;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || Number.isNaN(new Date(iso).getTime())) {
+      throw new AppError('date must be YYYY-MM-DD', 400);
+    }
+    if (iso > today) {
+      throw new AppError('date cannot be in the future', 400);
+    }
+
     const target = Math.round(Number(targetBalance));
+    const cashAtDate = await EquityService.computeCash(userId, iso);
+    const delta = target - cashAtDate;
 
-    // 算出不含 cashAdjustment 的原始現金
-    const rawCash = await this._computeRawCashBalance(userId);
-
-    // 反算需要的 adjustment
-    const cashAdjustment = target - rawCash;
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: { cashAdjustment },
-    });
-
-    // 建立紀錄（type: set_balance，不參與動態計算，純 log）
-    await prisma.accountTransaction.create({
-      data: {
-        userId,
-        type: 'set_balance',
-        amount: target,
-        balance: target,
-        notes: '設定現金餘額',
-        date: new Date(),
-      },
-    });
-
-    // 立即做快照
-    await this.createOrUpdateSnapshot(userId, new Date());
+    // 帳本與實際一致就不需要校準，避免留下一筆 0 元紀錄
+    if (delta !== 0) {
+      await prisma.accountTransaction.create({
+        data: {
+          userId,
+          type: 'adjust',
+          amount: delta,
+          balance: target,
+          notes: '現金校準',
+          date: new Date(iso),
+        },
+      });
+      await this.createOrUpdateSnapshot(userId, new Date(iso));
+      await this._rebuildSnapshotsFrom(userId, iso);
+    }
 
     return this.getBalance(userId);
+  }
+
+  /**
+   * 現金健檢：是否曾經變負、從哪天開始、建議補登多少入金
+   */
+  async getCashHealth(userId) {
+    return EquityService.getCashHealth(userId);
+  }
+
+  /**
+   * 從某天起重建快照。只有補登過去日期的資金異動才需要；
+   * 重建失敗不應該讓入金本身失敗，記錄後略過。
+   */
+  async _rebuildSnapshotsFrom(userId, date) {
+    const iso = new Date(date).toISOString().slice(0, 10);
+    if (iso >= todayTaipeiIso()) return;
+    try {
+      await EquityService.rebuildSnapshots(userId, { from: iso });
+    } catch (err) {
+      console.error(`[AccountService] 重建快照失敗 user=${userId} from=${iso}:`, err.message);
+    }
   }
 
   /**
@@ -293,83 +332,8 @@ class AccountService {
    * cashBalance = cashAdjustment + 入金 - 出金 - 買入成本(含手續費) + 賣出收入(扣手續費和稅)
    */
   async _computeCashBalance(userId) {
-    // 0. 取得用戶的 cashAdjustment（設定現金餘額時由系統計算的補正值）
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { cashAdjustment: true },
-    });
-    const cashAdjustment = user?.cashAdjustment || 0;
-
-    // 1. 出入金加總
-    const txnAgg = await prisma.accountTransaction.groupBy({
-      by: ['type'],
-      where: { userId },
-      _sum: { amount: true },
-    });
-    const deposits = txnAgg.find(a => a.type === 'deposit')?._sum.amount || 0;
-    const withdrawals = txnAgg.find(a => a.type === 'withdraw')?._sum.amount || 0;
-
-    // 2. 交易成本加總（Prisma groupBy 不支援 shares*price，用 raw SQL）
-    const tradeCosts = await prisma.$queryRaw`
-      SELECT
-        pa.action,
-        COALESCE(SUM(pa.shares * pa.price), 0) AS "grossAmount",
-        COALESCE(SUM(pa.fee), 0) AS "totalFee",
-        COALESCE(SUM(pa.tax), 0) AS "totalTax"
-      FROM "PositionAdjustment" pa
-      JOIN "Trade" t ON pa."tradeId" = t.id
-      WHERE t."userId" = ${userId} AND pa."deletedAt" IS NULL
-      GROUP BY pa.action
-    `;
-
-    let buyCost = 0;
-    let sellProceeds = 0;
-    for (const row of tradeCosts) {
-      const gross = Number(row.grossAmount);
-      const fee = Number(row.totalFee);
-      const tax = Number(row.totalTax);
-      if (row.action === 'buy') buyCost = gross + fee;
-      if (row.action === 'sell') sellProceeds = gross - fee - tax;
-    }
-
-    return Math.round(cashAdjustment + deposits - withdrawals - buyCost + sellProceeds);
-  }
-
-  /**
-   * 計算不含 cashAdjustment 的原始現金值（內部用，設定現金時反算 adjustment）
-   */
-  async _computeRawCashBalance(userId) {
-    const txnAgg = await prisma.accountTransaction.groupBy({
-      by: ['type'],
-      where: { userId },
-      _sum: { amount: true },
-    });
-    const deposits = txnAgg.find(a => a.type === 'deposit')?._sum.amount || 0;
-    const withdrawals = txnAgg.find(a => a.type === 'withdraw')?._sum.amount || 0;
-
-    const tradeCosts = await prisma.$queryRaw`
-      SELECT
-        pa.action,
-        COALESCE(SUM(pa.shares * pa.price), 0) AS "grossAmount",
-        COALESCE(SUM(pa.fee), 0) AS "totalFee",
-        COALESCE(SUM(pa.tax), 0) AS "totalTax"
-      FROM "PositionAdjustment" pa
-      JOIN "Trade" t ON pa."tradeId" = t.id
-      WHERE t."userId" = ${userId} AND pa."deletedAt" IS NULL
-      GROUP BY pa.action
-    `;
-
-    let buyCost = 0;
-    let sellProceeds = 0;
-    for (const row of tradeCosts) {
-      const gross = Number(row.grossAmount);
-      const fee = Number(row.totalFee);
-      const tax = Number(row.totalTax);
-      if (row.action === 'buy') buyCost = gross + fee;
-      if (row.action === 'sell') sellProceeds = gross - fee - tax;
-    }
-
-    return Math.round(deposits - withdrawals - buyCost + sellProceeds);
+    // 公式集中在 EquityService.computeCash，避免現金計算出現兩份會各自漂移的實作
+    return EquityService.computeCash(userId);
   }
 }
 

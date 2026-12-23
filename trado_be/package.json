@@ -9,7 +9,7 @@
     "dev": "nodemon index.js",
     "build": "prisma generate && prisma migrate deploy",
     "postinstall": "prisma generate",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/",
     "seed": "node prisma/seed.js"
   },
   "prisma": {
@@ -28,7 +28,8 @@
     "jwt-decode": "^4.0.0",
     "node-cron": "^4.2.1",
     "openai": "^6.45.0",
-    "prisma": "^5.19.1"
+    "prisma": "^5.19.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "nodemon": "^3.1.11"

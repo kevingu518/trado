@@ -144,6 +144,25 @@ $strategy-section-colors: (
       border-color: #d9d9d9;
     }
 
+    // 編輯圖示：預設隱藏，hover 卡片才淡入（觸控裝置沒有 hover，一律顯示）
+    &-edit.ant-btn {
+      flex: none;
+      margin: -2px -4px 0 0;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    &:hover &-edit.ant-btn,
+    &-edit.ant-btn:focus-visible {
+      opacity: 1;
+    }
+
+    @media (hover: none) {
+      &-edit.ant-btn {
+        opacity: 1;
+      }
+    }
+
     &.inactive {
       opacity: 0.6;
       background: #fafafa;
@@ -154,6 +173,10 @@ $strategy-section-colors: (
       display: flex;
       flex-direction: column;
       padding: 12px;
+    }
+
+    .Strategies-status-select {
+      min-width: 96px;
     }
 
     .ant-card-actions {

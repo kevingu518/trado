@@ -1,9 +1,20 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Modal, Form, InputNumber, DatePicker, Input, message } from 'antd';
 import dayjs from 'dayjs';
 
-const DepositModal = ({ open, onCancel, onOk, loading }) => {
+const DepositModal = ({ open, onCancel, onOk, loading, initial = null }) => {
   const [form] = Form.useForm();
+
+  // 從現金警示帶入建議金額與日期（使用者仍可修改）
+  useEffect(() => {
+    if (open && initial) {
+      form.setFieldsValue({
+        amount: initial.amount,
+        date: initial.date ? dayjs(initial.date) : dayjs(),
+        notes: initial.notes || '',
+      });
+    }
+  }, [open, initial, form]);
 
   const handleOk = async () => {
     try {

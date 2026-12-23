@@ -1,0 +1,79 @@
+.pretrade-card {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, #f0f0f0);
+  border-left-width: 3px;
+  border-radius: 4px;
+  background: var(--bg-secondary, #fafafa);
+
+  &.is-warn { border-left-color: #faad14; }
+  &.is-violation { border-left-color: #ff4d4f; }
+  &.is-pass { border-left-color: #52c41a; }
+
+  .pretrade-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+
+    .ant-tag { margin-inline-end: 0; margin-left: auto; }
+  }
+
+  .pretrade-title { font-weight: 600; font-size: 13px; }
+
+  .pretrade-hint {
+    font-size: 12px;
+    color: var(--text-secondary, #666);
+  }
+
+  .pretrade-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pretrade-item {
+    display: grid;
+    grid-template-columns: 64px 92px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 0;
+    font-size: 12px;
+
+    .pretrade-tag { margin: 0; text-align: center; }
+    .pretrade-label { color: var(--text-secondary, #666); white-space: nowrap; }
+    .pretrade-msg { line-height: 1.5; }
+
+    .pretrade-passed {
+      grid-column: 2 / -1;
+      color: var(--text-secondary, #666);
+    }
+
+    &.is-na .pretrade-msg,
+    &.is-skipped .pretrade-msg { color: var(--text-secondary, #666); }
+  }
+
+  .pretrade-suggest {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border-color, #e8e8e8);
+    font-size: 12px;
+  }
+
+  .pretrade-foot {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--text-secondary, #888);
+  }
+}
+
+.pretrade-confirm-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+

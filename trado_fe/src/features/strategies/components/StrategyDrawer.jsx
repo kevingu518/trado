@@ -1,8 +1,10 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useState, useEffect } from 'react'
 import { Drawer, Descriptions, Tag, Button, Space, Popconfirm, Row, Col, Tabs, Form, Input, InputNumber, Select, Table, Empty, Spin, theme } from 'antd'
 import { EditOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons'
 import PerfectScrollbar from 'react-perfect-scrollbar'
 import 'react-perfect-scrollbar/dist/css/styles.css'
+import { STRATEGY_STATUS_MAP } from '../services/strategyDTO'
 import { useTrades } from '@/features/trades/hooks/useTrades'
 
 const { Option } = Select
@@ -25,6 +27,7 @@ const StrategyDrawer = ({
   onDelete,
   loading = false,
 }) => {
+  const { mask } = usePrivacy()
   const [form] = Form.useForm()
   const [activeTab, setActiveTab] = useState('performance')
   const { token } = theme.useToken()
@@ -53,6 +56,11 @@ const StrategyDrawer = ({
         expectedWinRate: strategyData.expectedWinRate,
         expectedProfitLossRatio: strategyData.expectedProfitLossRatio,
         note: strategyData.note,
+        riskPerTradePct: strategyData.riskPerTradePct,
+        capitalAllocationPct: strategyData.capitalAllocationPct,
+        holdingDaysMin: strategyData.holdingDaysMin,
+        holdingDaysMax: strategyData.holdingDaysMax,
+        killCriteria: strategyData.killCriteria,
       })
     }
   }, [visible, strategyData, form])
@@ -119,7 +127,7 @@ const StrategyDrawer = ({
         const isProfit = profitLoss > 0
         return (
           <span style={{ color: isProfit ? '#52c41a' : '#ff4d4f', fontWeight: 'bold' }}>
-            {isProfit ? '+' : ''}{profitLoss.toLocaleString()}
+            {mask(`${isProfit ? '+' : ''}${profitLoss.toLocaleString()}`)}
           </span>
         )
       },
@@ -141,7 +149,16 @@ const StrategyDrawer = ({
 
   return (
     <Drawer
-      title="策略詳情"
+      title={
+        <Space>
+          策略詳情
+          {!strategyData.isSystem && strategyData.status && (
+            <Tag color={STRATEGY_STATUS_MAP[strategyData.status]?.color}>
+              {STRATEGY_STATUS_MAP[strategyData.status]?.label}
+            </Tag>
+          )}
+        </Space>
+      }
       placement="right"
       onClose={onClose}
       open={visible}
@@ -379,6 +396,37 @@ const StrategyDrawer = ({
                       </Col>
                     </Row>
                   </div>
+
+                  {/* 結構化風控：系統讀得懂，之後風險紅線與稽核會用到 */}
+                  <div className='ml-md'>
+                    <Row gutter={16}>
+                      <Col span={8}>
+                        <Form.Item label="單筆風險上限 (% 總資金)" name="riskPerTradePct" tooltip="1R 等於總資金的多少。例如 1 代表單筆最多虧總資金的 1%">
+                          <InputNumber placeholder="例如：1.00" style={{ width: '100%', borderRadius: '4px' }} min={0.01} max={100} precision={2} disabled />
+                        </Form.Item>
+                      </Col>
+                      <Col span={8}>
+                        <Form.Item label="資金配置上限 (% 總資金)" name="capitalAllocationPct" tooltip="這個策略最多能動用總資金的多少">
+                          <InputNumber placeholder="例如：30.00" style={{ width: '100%', borderRadius: '4px' }} min={0.01} max={100} precision={2} disabled />
+                        </Form.Item>
+                      </Col>
+                      <Col span={8}>
+                        <Form.Item label="預期持有天數">
+                          <Space.Compact style={{ width: '100%' }}>
+                            <Form.Item name="holdingDaysMin" noStyle>
+                              <InputNumber placeholder="最短" style={{ width: '50%' }} min={0} max={3650} precision={0} disabled />
+                            </Form.Item>
+                            <Form.Item name="holdingDaysMax" noStyle>
+                              <InputNumber placeholder="最長" style={{ width: '50%' }} min={0} max={3650} precision={0} disabled />
+                            </Form.Item>
+                          </Space.Compact>
+                        </Form.Item>
+                      </Col>
+                    </Row>
+                    <Form.Item label="停用條件" name="killCriteria" tooltip="事前寫好什麼情況要暫停這個策略，避免虧損時硬撐">
+                      <TextArea rows={2} placeholder="例如：連續虧損 5 筆，或回撤超過 12% 就暫停檢討（選填）" style={{ borderRadius: '4px' }} readOnly />
+                    </Form.Item>
+                  </div>
                 </div>
 
                 {/* 其他 */}
@@ -450,7 +498,7 @@ const StrategyDrawer = ({
                               fontSize: '16px'
                             }}>
                               {strategyData.stats?.totalProfitLoss !== null && strategyData.stats?.totalProfitLoss !== undefined
-                                ? strategyData.stats.totalProfitLoss.toLocaleString('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 })
+                                ? mask(strategyData.stats.totalProfitLoss.toLocaleString('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }))
                                 : '$0'}
                             </span>
                           </Descriptions.Item>

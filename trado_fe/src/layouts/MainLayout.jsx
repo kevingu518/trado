@@ -1,16 +1,17 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, Tooltip, Button, Avatar, Popover } from 'antd';
-import { 
-  BarChartOutlined, 
+import { Menu, Tooltip, Button, Avatar, Popover, Badge } from 'antd';
+import {
+  BarChartOutlined,
   ProfileOutlined,
-  DashboardOutlined, 
+  DashboardOutlined,
   SettingOutlined,
   UserOutlined,
   LineChartOutlined,
   ContainerOutlined,
   HighlightOutlined,
   TagsOutlined,
+  ReadOutlined,
 } from '@ant-design/icons';
 import { FaRegUser } from "react-icons/fa";
 import { logout } from '../api/api_user';
@@ -21,19 +22,36 @@ import { to } from 'await-to-js';
 import { useUserInfo } from '../hooks/useUserInfo';
 import { useTheme } from '../contexts/ThemeContext';
 import ThemeSwitcher from '../components/ThemeSwitcher';
+import PrivacyToggle from '../components/PrivacyToggle';
 import { ShortcutListPopover } from '@/shortcuts';
+import { RiskAlertsProvider, useRiskAlerts } from '../features/risk/contexts/RiskAlertsContext';
 import PerfectScrollbar from 'react-perfect-scrollbar';
 
-const items = [
-  {
-    key: '1',
-    icon: <HighlightOutlined />,
-    label: '交易紀錄',
-  },
+// 側欄項目需要未讀警示數，所以從常數改成函式，由元件內依狀態產生
+const buildMenuItems = (unackedCount) => [
   {
     key: '2',
     icon: <DashboardOutlined />,
     label: '儀表板',
+  },
+  {
+    key: '8',
+    icon: (
+      <Badge count={unackedCount} size="small" offset={[6, -2]} overflowCount={99}>
+        <LineChartOutlined />
+      </Badge>
+    ),
+    label: '風險與績效',
+  },
+  {
+    key: '10',
+    icon: <ReadOutlined />,
+    label: '盤後',
+  },
+  {
+    key: '1',
+    icon: <HighlightOutlined />,
+    label: '交易紀錄',
   },
   {
     key: '3',
@@ -55,11 +73,12 @@ const items = [
 // 路由到選單 key 的映射
 const pathToKeyMap = {
   '/trades': '1',
-  '/transactions': '1', // transactions 也對應交易紀錄
   '/dashboard': '2',
   '/strategy': '3',
   '/stock-categories': '7',
   '/settings': '4',
+  '/analysis': '8',
+  '/journal': '10',
 };
 
 // 選單 key 到路由的映射
@@ -69,12 +88,17 @@ const keyToPathMap = {
   '3': '/strategy',
   '7': '/stock-categories',
   '4': '/settings',
+  '8': '/analysis',
+  '10': '/journal',
 };
 
-const MainLayout = () => {
+const MainLayoutInner = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
+
+  const { unackedCount } = useRiskAlerts();
+  const items = useMemo(() => buildMenuItems(unackedCount), [unackedCount]);
   
   // 根據當前路徑設置選中的 key
   const getSelectedKeyFromPath = (pathname) => {
@@ -196,6 +220,7 @@ const MainLayout = () => {
         {/* 底部選單 */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
           <ShortcutListPopover />
+          <PrivacyToggle />
           <ThemeSwitcher />
           { userMenuContent() }
         </div>
@@ -209,5 +234,12 @@ const MainLayout = () => {
     </div>
   )
 }
+
+// 警示資料由側欄紅點、儀表板摘要條、持倉風險分頁共用，統一在這裡載入
+const MainLayout = () => (
+  <RiskAlertsProvider>
+    <MainLayoutInner />
+  </RiskAlertsProvider>
+);
 
 export default MainLayout

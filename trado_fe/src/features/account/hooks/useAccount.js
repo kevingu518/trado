@@ -154,10 +154,10 @@ export const useBalance = () => {
   };
 
   // 設定現金餘額
-  const setCashBalance = async (targetBalance) => {
+  const setCashBalance = async (targetBalance, date = null) => {
     setLoading(true);
     try {
-      const data = await accountAPI.setCashBalance({ balance: targetBalance });
+      const data = await accountAPI.setCashBalance({ balance: targetBalance, ...(date && { date }) });
       const transformed = transformBalanceData(data);
       setBalance(transformed);
       message.success('現金餘額設定成功');
@@ -182,6 +182,31 @@ export const useBalance = () => {
     withdraw,
     setCashBalance,
   };
+};
+
+/**
+ * 現金健檢 Hook：現金曾經變負時，提供首次變負日與建議補登金額
+ */
+export const useCashHealth = () => {
+  const [health, setHealth] = useState(null);
+
+  const fetchHealth = async () => {
+    try {
+      const data = await accountAPI.getCashHealth();
+      setHealth(data);
+      return data;
+    } catch {
+      // 健檢只是提示，失敗不打斷頁面
+      setHealth(null);
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    fetchHealth();
+  }, []);
+
+  return { health, fetchHealth };
 };
 
 /**

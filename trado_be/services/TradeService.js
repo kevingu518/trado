@@ -3,7 +3,22 @@ import { NotFoundError, AppError } from '../errors/index.js';
 import AccountService from './AccountService.js';
 import StockPriceService from './StockPriceService.js';
 import strategyService from './StrategyService.js';
+import PreTradeCheckService from './PreTradeCheckService.js';
 import { calculateFee, calculateTax } from '../utils/feeCalculator.js';
+import { buildTradeWhere, buildTradeOrderBy } from '../utils/tradeFilter.js';
+import { buildFingerprint } from '../utils/tradeFields.js';
+import { computeTradeR } from './RiskService.js';
+import { computePositionMetrics } from '../utils/tradeMetrics.js';
+
+/**
+ * 已平倉交易才給 R 值：R 需要「出場均價」才成立，
+ * 未平倉的浮動 R 語意不同（還沒實現），不要混在同一個欄位。
+ */
+const attachRMultiple = (trade) => {
+  if (trade.status !== 'closed') return { ...trade, rMultiple: null };
+  const r = computeTradeR(trade.direction, trade.positionAdjustments || []);
+  return { ...trade, rMultiple: r == null ? null : Number(r.toFixed(2)) };
+};
 
 /**
  * 對一批 trades 加上 currentPrice / unrealizedPnL
@@ -44,6 +59,9 @@ const enrichWithCurrentPrice = async (trades) => {
   });
 };
 
+// 批次改標單次上限（一頁最多 100 筆，留點餘裕）
+const MAX_BATCH_TRADES = 200;
+
 class TradeService {
   async getAllTrades(userId, options = {}) {
     const {
@@ -64,45 +82,18 @@ class TradeService {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit) || 20)); // 最多 100 筆
     const skip = (pageNum - 1) * limitNum;
 
-    // 處理日期範圍
-    const dateFilter = {};
-    if (startDate) {
-      // 如果只有日期（YYYY-MM-DD），補上時間部分為當天開始（00:00:00）
-      const start = startDate.includes('T') 
-        ? new Date(startDate) 
-        : new Date(startDate + 'T00:00:00.000Z');
-      dateFilter.gte = start;
-    }
-    if (endDate) {
-      // 如果只有日期（YYYY-MM-DD），補上時間部分為當天結束（23:59:59.999）
-      const end = endDate.includes('T')
-        ? new Date(endDate)
-        : new Date(endDate + 'T23:59:59.999Z');
-      dateFilter.lte = end;
-    }
-
-    // 建立 where 條件
-    const where = {
-      userId,
-      ...(status && { status }),
-      ...(symbol && { symbol }),
-      ...(direction && ['long', 'short'].includes(direction) && { direction }),
-      ...(Object.keys(dateFilter).length > 0 && { createdAt: dateFilter }),
-      // 策略篩選：同時涵蓋 Trade.strategyId（直接綁定）與 TradeStrategy 關聯表
-      ...(strategy && {
-        OR: [
-          { strategyId: strategy },
-          { strategies: { some: { strategyId: strategy } } },
-        ],
-      }),
-    };
+    // 建立 where 條件（與匯出共用 utils/tradeFilter.js，避免清單與匯出檔不一致）
+    const where = buildTradeWhere(userId, {
+      status,
+      symbol,
+      direction,
+      startDate,
+      endDate,
+      strategy,
+    });
 
     // 建立排序條件
-    const orderBy = {};
-    const validSortFields = ['createdAt', 'updatedAt', 'closedAt', 'symbol', 'status'];
-    const sortField = validSortFields.includes(sortBy) ? sortBy : 'createdAt';
-    const order = sortOrder.toLowerCase() === 'asc' ? 'asc' : 'desc';
-    orderBy[sortField] = order;
+    const orderBy = buildTradeOrderBy(sortBy, sortOrder);
 
     // 並行查詢：取得資料和總數
     const [trades, total] = await Promise.all([
@@ -144,11 +135,11 @@ class TradeService {
       // 移除原始的 strategy 關聯，避免混淆
       const { strategy: _, ...tradeWithoutStrategy } = trade;
 
-      return {
+      return attachRMultiple({
         ...tradeWithoutStrategy,
         // entryCount 和 holdingDuration 已經從資料庫讀取，直接使用
         strategy,
-      };
+      });
     });
 
     // 對 open trades 補上 currentPrice / unrealizedPnL（純 DB read，不會觸發外部 API）
@@ -201,7 +192,7 @@ class TradeService {
     }
 
     const [enriched] = await enrichWithCurrentPrice([trade]);
-    return enriched;
+    return attachRMultiple(enriched);
   }
 
   async createTrade(data, userId) {
@@ -316,6 +307,24 @@ class TradeService {
       };
     }
 
+    // 下單前檢查稽核（TD-123）：存檔前以後端重算，結果隨首筆倉位寫入。
+    // 必須在交易建立之前算，否則會把自己這筆算進既有部位
+    if (positionPayload) {
+      const isEntry = positionPayload.action === (tradeData.direction === 'short' ? 'sell' : 'buy');
+      if (isEntry && tradeData.symbol && tradeData.direction) {
+        const audit = await PreTradeCheckService.auditEntry(userId, {
+          symbol: tradeData.symbol,
+          direction: tradeData.direction,
+          shares: positionPayload.shares,
+          price: positionPayload.price,
+          stopLoss: positionPayload.stopLoss,
+          strategyId: tradeData.strategyId,
+          timestamp: positionPayload.timestamp,
+        });
+        if (audit) Object.assign(positionPayload, audit);
+      }
+    }
+
     // Atomic：deposit + trade + firstPosition 一起成功或一起失敗
     const tradeId = await prisma.$transaction(async (tx) => {
       if (depositPayload) {
@@ -326,7 +335,18 @@ class TradeService {
 
       if (positionPayload) {
         await tx.positionAdjustment.create({
-          data: { ...positionPayload, tradeId: created.id },
+          data: {
+            ...positionPayload,
+            tradeId: created.id,
+            // 手動開單的第一筆也要有指紋，否則匯出後再匯入會認不出它（TD-112 匯出#2）
+            fingerprint: buildFingerprint({
+              timestamp: positionPayload.timestamp,
+              symbol: tradeData.symbol,
+              action: positionPayload.action,
+              shares: positionPayload.shares,
+              price: positionPayload.price,
+            }),
+          },
         });
       }
 
@@ -461,6 +481,58 @@ class TradeService {
     });
   }
 
+  /**
+   * 批次改標策略
+   * - 只動屬於該使用者的交易；其他人的 id 直接忽略（不洩漏是否存在）
+   * @returns {{ updated: number, skipped: number }}
+   */
+  async batchUpdateStrategy(userId, tradeIds, strategyId) {
+    if (!Array.isArray(tradeIds) || tradeIds.length === 0) {
+      throw new AppError('tradeIds is required', 400);
+    }
+    const ids = [...new Set(tradeIds.filter((v) => typeof v === 'string' && v))];
+    if (ids.length === 0) throw new AppError('tradeIds is required', 400);
+    if (ids.length > MAX_BATCH_TRADES) {
+      throw new AppError(`一次最多改標 ${MAX_BATCH_TRADES} 筆`, 400);
+    }
+    if (!strategyId || typeof strategyId !== 'string') {
+      throw new AppError('strategyId is required', 400);
+    }
+
+    const target = await prisma.strategy.findUnique({
+      where: { id: strategyId },
+      select: { id: true, userId: true },
+    });
+    if (!target || target.userId !== userId) {
+      throw new NotFoundError('Strategy not found');
+    }
+
+    const owned = await prisma.trade.findMany({
+      where: { id: { in: ids }, userId },
+      select: { id: true, strategyId: true },
+    });
+    const ownedIds = owned.map((t) => t.id);
+    if (ownedIds.length === 0) return { updated: 0, skipped: ids.length };
+
+    const affectedStrategyIds = new Set([strategyId]);
+    for (const t of owned) {
+      if (t.strategyId) affectedStrategyIds.add(t.strategyId);
+    }
+
+    await prisma.trade.updateMany({
+      where: { id: { in: ownedIds }, userId },
+      data: { strategyId },
+    });
+
+    try {
+      await strategyService.refreshSnapshotsForStrategies([...affectedStrategyIds]);
+    } catch (err) {
+      console.error('[TradeService] Failed to refresh strategy snapshot:', err.message);
+    }
+
+    return { updated: ownedIds.length, skipped: ids.length - ownedIds.length };
+  }
+
   async deleteTrade(id, userId) {
     const trade = await prisma.trade.findUnique({
       where: { id },
@@ -540,100 +612,13 @@ class TradeService {
       };
     }
 
-    // 計算總股數和總成本
-    let totalShares = 0;
-    let totalCost = 0; // 總成本（含手續費）
-    let totalFee = 0; // 總手續費
-    let totalTax = 0; // 總證交稅
-    let totalBuyCost = 0; // 買入總成本（不含手續費）
-    let totalSellRevenue = 0; // 賣出總收入（不含手續費）
-    let totalSellShares = 0; // 賣出總股數
-    let totalSellValue = 0; // 賣出成交總額（股數 × 價格）
-
-    for (const adj of adjustments) {
-      const shares = adj.shares;
-      const price = parseFloat(adj.price);
-      const fee = adj.fee || 0;
-      const tax = adj.tax || 0;
-      totalFee += fee; // 累加所有手續費
-      totalTax += tax; // 累加所有證交稅
-
-      if (adj.action === 'buy') {
-        // 買入：增加股數和成本
-        totalShares += shares;
-        totalCost += (shares * price) + fee;
-        totalBuyCost += shares * price;
-      } else if (adj.action === 'sell') {
-        // 賣出：減少股數，成本按當前平均成本計算
-        totalSellRevenue += shares * price;
-        totalSellShares += shares;
-        totalSellValue += shares * price;
-        if (totalShares > 0) {
-          const avgCostPerShare = totalCost / totalShares;
-          const sharesToSell = Math.min(shares, totalShares);
-          totalShares -= sharesToSell;
-          totalCost -= (sharesToSell * avgCostPerShare) + fee;
-        }
-      }
-    }
-
-    // 計算平均價格（保留小數點後2位）
-    const avgPrice = totalShares > 0
-      ? parseFloat((totalCost / totalShares).toFixed(2))
-      : null;
-
-    // 計算平均賣價（加權平均，不含手續費/稅）
-    const avgSellPrice = totalSellShares > 0
-      ? parseFloat((totalSellValue / totalSellShares).toFixed(2))
-      : null;
-
-    // 計算總價值（總股數 * 平均價格）
-    const totalValue = totalShares > 0 && avgPrice
-      ? parseFloat((totalShares * avgPrice).toFixed(2))
-      : null;
-
-    // 計算建倉次數（根據 direction 判斷）
-    let entryCount = 0;
-    if (currentTrade.direction === 'long') {
-      // 多單：計算 buy 的次數
-      entryCount = adjustments.filter(adj => adj.action === 'buy').length;
-    } else if (currentTrade.direction === 'short') {
-      // 空單：計算 sell 的次數
-      entryCount = adjustments.filter(adj => adj.action === 'sell').length;
-    } else {
-      // 容錯處理：如果 direction 不是預期值，根據第一個 adjustment 的 action 判斷
-      if (adjustments.length > 0) {
-        const firstAction = adjustments[0].action;
-        if (firstAction === 'buy') {
-          // 如果第一個是 buy，假設是多單，計算 buy 的次數
-          entryCount = adjustments.filter(adj => adj.action === 'buy').length;
-        } else if (firstAction === 'sell') {
-          // 如果第一個是 sell，假設是空單，計算 sell 的次數
-          entryCount = adjustments.filter(adj => adj.action === 'sell').length;
-        }
-      }
-    }
-
-    // 計算持有時間（天數）
-    let holdingDuration = null;
-    if (adjustments.length > 0) {
-      const firstTimestamp = adjustments[0].timestamp;
-      const endTime = currentTrade.closedAt || new Date();
-      const diffMs = endTime - firstTimestamp;
-      const diffDays = diffMs / (1000 * 60 * 60 * 24);
-      holdingDuration = Math.max(0, parseFloat((Math.round(diffDays * 10) / 10).toFixed(1))); // 保留小數點後1位，最小為 0
-    }
-
-    // 判斷是否應該自動設為 closed（倉位為 0）
-    const shouldBeClosed = totalShares === 0;
-
-    // 計算損益（僅在已平倉時計算）
-    let grossProfitLoss = null;
-    let netProfitLoss = null;
-    if (shouldBeClosed && adjustments.length > 0) {
-      grossProfitLoss = Math.round(totalSellRevenue - totalBuyCost);
-      netProfitLoss = Math.round(grossProfitLoss - totalFee - totalTax);
-    }
+    const {
+      totalShares, avgPrice, avgSellPrice, totalValue, totalFee, totalTax,
+      entryCount, holdingDuration, shouldBeClosed, grossProfitLoss, netProfitLoss,
+    } = computePositionMetrics(adjustments, {
+      direction: currentTrade.direction,
+      closedAt: currentTrade.closedAt,
+    });
 
     // 準備更新資料
     const updateData = {

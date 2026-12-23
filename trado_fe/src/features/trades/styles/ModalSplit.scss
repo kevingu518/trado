@@ -1,0 +1,23 @@
+// 新增交易／新增倉位變動：左邊表單、右邊試算與檢查，避免視窗過高要捲動
+.modal-split {
+  &.is-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .modal-split-aside {
+    position: sticky;
+    top: 0;
+    min-width: 0;
+
+    .tradecost-card,
+    .pretrade-card { margin: 0 0 12px; }
+  }
+
+  // 視窗太窄時退回單欄
+  @media (max-width: 900px) {
+    &.is-split { grid-template-columns: minmax(0, 1fr); }
+  }
+}

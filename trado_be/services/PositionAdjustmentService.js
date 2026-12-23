@@ -1,7 +1,10 @@
 import prisma from '../config/database.js';
 import { NotFoundError, AppError } from '../errors/index.js';
 import tradeService from './TradeService.js';
+import AccountService from './AccountService.js';
+import PreTradeCheckService from './PreTradeCheckService.js';
 import { calculateFee, calculateTax } from '../utils/feeCalculator.js';
+import { buildFingerprint } from '../utils/tradeFields.js';
 
 class PositionAdjustmentService {
   /**
@@ -35,6 +38,9 @@ class PositionAdjustmentService {
    */
   processTimestamp(data) {
     const processedData = { ...data };
+    // 稽核欄位只由後端寫入（TD-123），建立與更新都不接受前端傳入
+    delete processedData.preTradeStatus;
+    delete processedData.violationItems;
     if (processedData.timestamp !== undefined) {
       processedData.timestamp = this.normalizeTimestamp(processedData.timestamp);
     }
@@ -67,7 +73,10 @@ class PositionAdjustmentService {
     });
   }
 
-  async createAdjustment(tradeId, data, userId) {
+  async createAdjustment(tradeId, rawData, userId) {
+    // 「同步補入金」不是 PositionAdjustment 的欄位，先抽出來
+    const { deposit, ...data } = rawData || {};
+
     // 確認交易存在且屬於該用戶
     const trade = await prisma.trade.findUnique({
       where: { id: tradeId },
@@ -123,15 +132,68 @@ class PositionAdjustmentService {
       }
     }
 
-    const adjustment = await prisma.positionAdjustment.create({
+    // 下單前檢查稽核（TD-123）：只稽核建倉方向的加碼，減碼／平倉不算進場
+    const isEntry = processedData.action === (trade.direction === 'short' ? 'sell' : 'buy');
+    const audit = isEntry
+      ? await PreTradeCheckService.auditEntry(userId, {
+          symbol: trade.symbol,
+          direction: trade.direction,
+          shares: processedData.shares,
+          price: processedData.price,
+          stopLoss: processedData.stopLoss,
+          strategyId: trade.strategyId,
+          timestamp: processedData.timestamp,
+        })
+      : null;
+
+    // 同步補入金：和這筆成交一起成功或一起失敗
+    let depositPayload = null;
+    if (deposit) {
+      const amount = Math.round(Number(deposit.amount));
+      if (!amount || amount <= 0) {
+        throw new AppError('Deposit amount must be greater than 0', 400);
+      }
+      const currentBalance = await AccountService._computeCashBalance(userId);
+      depositPayload = {
+        userId,
+        type: 'deposit',
+        amount,
+        balance: currentBalance + amount,
+        method: deposit.method || null,
+        notes: deposit.notes || '補單同步入金',
+        date: deposit.date ? new Date(deposit.date) : new Date(processedData.timestamp || Date.now()),
+      };
+    }
+
+    const adjustment = await prisma.$transaction(async (tx) => {
+      if (depositPayload) {
+        await tx.accountTransaction.create({ data: depositPayload });
+      }
+      return tx.positionAdjustment.create({
       data: {
         ...processedData,
+        // 前端送來的稽核欄位一律丟棄，以後端重算為準
+        preTradeStatus: audit?.preTradeStatus ?? null,
+        violationItems: audit?.violationItems ?? undefined,
         tradeId,
+        fingerprint: buildFingerprint({
+          timestamp: processedData.timestamp,
+          symbol: trade.symbol,
+          action: processedData.action,
+          shares: processedData.shares,
+          price: processedData.price,
+        }),
       },
+      });
     });
 
     // 建立後自動計算並更新 Trade 的 totalShares 和 avgPrice
     await tradeService.calculateTradeMetrics(tradeId);
+
+    // 補登過去日期的入金時，入金日之後的快照要重算
+    if (depositPayload) {
+      await AccountService._rebuildSnapshotsFrom(userId, depositPayload.date);
+    }
 
     return adjustment;
   }
@@ -196,6 +258,25 @@ class PositionAdjustmentService {
       const newPrice = processedData.price ?? adjustment.price;
       const isDayTrade = processedData.isDayTrade ?? adjustment.isDayTrade;
       processedData.tax = calculateTax(newShares, newPrice, isDayTrade);
+    }
+
+    // 指紋涵蓋日期／代號／動作／股數／價格。代號綁在 Trade 上不會在這裡改到，
+    // 其餘四個只要動到一個就必須重算，否則去重會拿舊指紋比對，
+    // 「匯出 → 再匯入」就會把改過的那筆當成新資料重複寫入。
+    const identityChanged =
+      processedData.timestamp !== undefined ||
+      processedData.action !== undefined ||
+      processedData.shares !== undefined ||
+      processedData.price !== undefined;
+
+    if (identityChanged) {
+      processedData.fingerprint = buildFingerprint({
+        timestamp: processedData.timestamp ?? adjustment.timestamp,
+        symbol: adjustment.trade.symbol,
+        action,
+        shares: processedData.shares ?? adjustment.shares,
+        price: processedData.price ?? adjustment.price,
+      });
     }
 
     const updatedAdjustment = await prisma.positionAdjustment.update({

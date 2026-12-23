@@ -1,3 +1,4 @@
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { createChart, LineStyle } from 'lightweight-charts'
@@ -40,6 +41,7 @@ const KLineChart = ({
   const volumeSeriesRef = useRef(null)
   const maSeriesRef = useRef({}) // { [period]: ISeriesApi }
   const priceLinesRef = useRef([])
+  const { masked } = usePrivacy()
   // 完整 klineData（給 loadOlder 用來 merge / 重算 MA）
   const klineDataRef = useRef([])
   // loadOlder 狀態鎖
@@ -434,7 +436,8 @@ const KLineChart = ({
     })
     priceLinesRef.current = []
 
-    if (!showAvgLines) return
+    // 虛線的位置本身就看得出成本價，遮罩時整條不畫
+    if (!showAvgLines || masked) return
 
     const { avgBuy, avgSell } = computeAvgPrices(positions)
     if (avgBuy != null) {
@@ -457,7 +460,7 @@ const KLineChart = ({
         title: `出場 $${avgSell.toFixed(2)}`,
       }))
     }
-  }, [showAvgLines, positions, symbol])
+  }, [showAvgLines, positions, symbol, masked])
 
   if (!symbol) {
     return (

@@ -1,65 +1,46 @@
 @import '../../../styles/variables';
 
 .Dashboard {
-  position: absolute;
-  inset: 0;
-  padding: 12px;
-  overflow: hidden;
+  // 整頁交給外層 .MainLayout-scroll 捲動；這裡只負責由上而下的區塊節奏
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  min-height: 100%;
+  box-sizing: border-box;
 
-  // ── 頂部時段選擇列 ──────────────────────────────
+  // ── 頂部：標題＋績效基準 ──────────────────────────
   .dashboard-top-bar {
-    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 12px;
-  }
-
-  // ── 主佈局：3:9 左右排列 ────────────────────────
-  .dashboard-main-row {
-    display: flex;
     gap: 12px;
-    flex: 1;
-    min-height: 0;
+    flex-wrap: wrap;
   }
 
-  // Ant Design Spin wrapper 需要填滿
-  > .ant-spin-nested-loading,
-  > .ant-spin-nested-loading > .ant-spin-container {
-    height: 100%;
+  .dashboard-top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dashboard-inline-hint {
+    font-size: 12px;
+  }
+
+  // ── 首屏：資產／今日績效＋風險總覽 ────────────────
+  .dashboard-overview-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+
+  .dashboard-overview-col {
     display: flex;
     flex-direction: column;
-  }
-
-  .dashboard-col-left {
-    flex: 0 0 25%;
-    max-width: 25%;
-    height: 100%;
-    overflow: hidden;
-
-    > .scrollbar-container {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-  }
-
-  .dashboard-col-right {
-    flex: 1;
+    gap: 12px;
     min-width: 0;
-    height: 100%;
-    overflow: hidden;
-  }
-
-  .dashboard-period-cards {
-    flex: 1;
-    min-height: 0;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
   }
 
   // ── 空資料提示 ────────────────────────────────────
@@ -69,8 +50,232 @@
     font-size: 14px;
   }
 
+  // ══════════════════════════════════════════════════
+  // 首屏卡片（TD-118）
+  // ══════════════════════════════════════════════════
+  .overview-card.ant-card {
+    .ant-card-head {
+      min-height: 38px;
+      padding: 0 14px;
+    }
+    .ant-card-head-title {
+      padding: 8px 0;
+    }
+  }
+
+  .overview-card-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+
+  .overview-warn {
+    color: var(--color-warning, #faad14);
+    cursor: help;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  // 主數字列：總資產｜今日損益
+  .asset-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .asset-hero-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+
+    & + & {
+      padding-left: 16px;
+      border-left: 1px solid var(--border-color);
+    }
+  }
+
+  .asset-hero-asset {
+    cursor: pointer;
+    border-radius: 6px;
+    margin: -4px;
+    padding: 4px;
+
+    &:hover {
+      background: var(--bg-secondary);
+    }
+  }
+
+  .asset-hero-value {
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .asset-hero-status {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .asset-hero-sub {
+    font-size: 13px;
+  }
+
+  // 統計格
+  .overview-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color);
+
+    &--today {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    &--risk {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    // 圖表上方的指標列：卡片第一個元素，不需要分隔線
+    &--trend {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin: 0 0 8px;
+      padding-top: 0;
+      border-top: none;
+    }
+  }
+
+  .overview-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+
+    &--clickable {
+      cursor: pointer;
+      border-radius: 6px;
+      margin: -4px;
+      padding: 4px;
+
+      &:hover {
+        background: var(--bg-secondary);
+      }
+    }
+  }
+
+  .overview-stat-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .overview-stat-value {
+    font-size: 16px;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &--sm {
+      font-size: 13px;
+    }
+  }
+
+  .overview-stat-sub {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // ── 風險總覽 ─────────────────────────────────────
+  .risk-overview-card {
+    cursor: pointer;
+  }
+
+  .risk-hero {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .risk-hero-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .risk-hero-value {
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .risk-hero-link {
+    white-space: nowrap;
+    padding-top: 2px;
+  }
+
+  .budget-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .budget-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .budget-row-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .budget-row-value {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .budget-track {
+    height: 5px;
+    border-radius: 3px;
+    background: var(--bg-secondary);
+    overflow: hidden;
+  }
+
+  .budget-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.3s ease;
+  }
+
+  .budget-row-foot {
+    font-size: 11px;
+  }
+
   // ── section card ──────────────────────────────────
-  &-section-card {
+  .dashboard-section-card {
     &.ant-card {
       border-radius: 8px !important;
       border: 1px solid var(--border-color);
@@ -81,145 +286,6 @@
       min-height: 44px;
       padding: 0 16px;
     }
-  }
-
-  .card-title-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-  }
-
-  // ── ① 帳戶狀態 ──────────────────────────────────────
-  .account-status-col {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .account-status-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    align-items: stretch;
-  }
-
-  .account-status-item {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .account-status-center {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .account-status-asset {
-    min-width: 0;
-  }
-
-  // ── 紀律追蹤 ─────────────────────────────────────
-  .discipline-col {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .discipline-item {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .discipline-rating-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .discipline-bar-wrap {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .discipline-bar {
-    flex: 1;
-    display: flex;
-    height: 6px;
-    border-radius: 3px;
-    overflow: hidden;
-    gap: 2px;
-
-    .discipline-bar-pass,
-    .discipline-bar-fail {
-      border-radius: 3px;
-    }
-  }
-
-  .emotion-bar-wrap {
-    display: flex;
-    align-items: center;
-  }
-
-  .emotion-bar {
-    flex: 1;
-    display: flex;
-    height: 6px;
-    border-radius: 3px;
-    overflow: hidden;
-    gap: 2px;
-
-    .emotion-bar-seg {
-      border-radius: 3px;
-    }
-  }
-
-  .emotion-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-    margin-top: 6px;
-  }
-
-  .emotion-legend-item {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-  }
-
-  .emotion-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-
-  .error-list {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    margin-top: 2px;
-  }
-
-  .error-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 12px;
-  }
-
-  .error-label {
-    color: var(--text-secondary);
-  }
-
-  .error-count {
-    font-size: 12px;
   }
 
   .hero-value {
@@ -235,139 +301,6 @@
     gap: 2px;
     width: 56px;
     .ls-long, .ls-short { border-radius: 3px; }
-  }
-
-  // ── ② 績效 vs 大盤 ──────────────────────────────
-  .perf-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-
-  .perf-return-row {
-    display: flex;
-  }
-
-  .perf-return-col {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-
-    &:first-child {
-      padding-right: 16px;
-      border-right: 1px solid var(--border-color);
-    }
-
-    &:last-child {
-      padding-left: 16px;
-    }
-  }
-
-  .perf-return-big {
-    font-size: 28px;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-
-  .perf-return-sub {
-    font-size: 14px;
-    line-height: 1.3;
-    margin-top: 2px;
-  }
-
-  .perf-kpi-row {
-    display: flex;
-    padding-top: 12px;
-    border-top: 1px solid var(--border-color);
-  }
-
-  .perf-kpi-item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-
-    & + & {
-      padding-left: 12px;
-      border-left: 1px solid var(--border-color);
-    }
-  }
-
-  .perf-kpi-value {
-    font-size: 16px;
-    line-height: 1.3;
-  }
-
-  // ── ③④ 兩欄 ──────────────────────────────────────
-  .dashboard-two-col {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-
-  // ── ③ 策略績效表格 ─────────────────────────────────
-  .strategy-summary-table {
-    font-size: 14px;
-  }
-
-  .strategy-table-header {
-    display: grid;
-    grid-template-columns: 1.5fr 1.2fr 0.8fr 0.8fr 0.6fr;
-    gap: 8px;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--border-color);
-    color: var(--text-secondary);
-    font-size: 12px;
-  }
-
-  .strategy-table-body {
-    max-height: calc(37px * 4); // 4 rows visible
-    overflow-y: auto;
-    scrollbar-width: thin;
-
-    &::-webkit-scrollbar {
-      width: 4px;
-    }
-    &::-webkit-scrollbar-thumb {
-      background: rgba(0, 0, 0, 0.15);
-      border-radius: 2px;
-    }
-  }
-
-  .strategy-table-row {
-    display: grid;
-    grid-template-columns: 1.5fr 1.2fr 0.8fr 0.8fr 0.6fr;
-    gap: 8px;
-    padding: 8px 0;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.04);
-    align-items: center;
-
-    &:last-child {
-      border-bottom: none;
-    }
-  }
-
-  // ── ④ 大賺小賠統計 ──────────────────────────────
-  .pnl-summary {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border-color);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .pnl-summary-row {
-    display: flex;
-    gap: 16px;
-  }
-
-  .pnl-summary-item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
   }
 
   // ── ⑤ 交易在大盤位置 legend ────────────────────────
@@ -417,23 +350,6 @@
     line-height: 1.5;
   }
 
-  // ── ⑤ 交易習慣分析 ─────────────────────────
-  .trade-habit-row {
-    display: flex;
-    gap: 16px;
-  }
-
-  .trade-habit-col {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .trend-chart-label {
-    font-size: 12px;
-    margin-bottom: 8px;
-    font-weight: 500;
-  }
-
   // ── inner panel (通用) ──────────────────────
   .inner-panel {
     background: var(--bg-secondary);
@@ -442,77 +358,46 @@
     padding: 12px 14px;
   }
 
-  // ── Responsive ──────────────────────────────────
-  @media (max-width: 1200px) {
-    .dashboard-two-col {
+  @media (max-width: 900px) {
+    .dashboard-overview-row {
       grid-template-columns: 1fr;
     }
 
-    .trade-habit-row {
-      flex-direction: column;
-    }
-  }
+    .overview-stat-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
 
-  @media (max-width: 900px) {
-    .dashboard-main-row {
-      flex-direction: column;
-    }
-
-    .dashboard-col-left {
-      flex: none;
-      max-width: 100%;
-      position: static;
-      flex-direction: row;
-
-      > .ant-card {
-        flex: 1;
-        min-width: 0;
+      &--risk {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
       }
-    }
-
-    .perf-return-row {
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .perf-return-col {
-      &:first-child {
-        padding-right: 0;
-        border-right: none;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--border-color);
-      }
-      &:last-child {
-        padding-left: 0;
-      }
-    }
-
-    .perf-kpi-row {
-      flex-wrap: wrap;
-      gap: 12px;
-
-      .perf-kpi-item {
-        flex: 0 0 calc(50% - 6px);
-        & + & { padding-left: 0; border-left: none; }
-      }
-    }
-
-    .strategy-table-header,
-    .strategy-table-row {
-      grid-template-columns: 1.5fr 1.2fr 0.8fr 0.8fr 0.6fr;
-      font-size: 12px;
     }
   }
 
   @media (max-width: 600px) {
     padding: 8px;
+    gap: 8px;
 
-    .dashboard-col-left {
-      flex-direction: column;
+    .asset-hero {
+      grid-template-columns: 1fr;
     }
 
-    .account-status-grid {
-      grid-template-columns: 1fr;
+    .asset-hero-block + .asset-hero-block {
+      padding-left: 0;
+      padding-top: 12px;
+      border-left: none;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .asset-hero-value,
+    .risk-hero-value {
+      font-size: 24px;
+    }
+
+    .overview-stat-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+
+      &--risk {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
   }
 }

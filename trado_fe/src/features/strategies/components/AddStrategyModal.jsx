@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react'
-import { Drawer, Form, Input, Select, Switch, Button, InputNumber, Row, Col, Space } from 'antd'
+import { Drawer, Form, Input, Select, Button, InputNumber, Row, Col, Space } from 'antd'
+import { STRATEGY_STATUS, STRATEGY_STATUS_MAP } from '../services/strategyDTO'
 import PerfectScrollbar from 'react-perfect-scrollbar'
 import 'react-perfect-scrollbar/dist/css/styles.css'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -23,7 +24,7 @@ const AddStrategyDrawer = ({
   loading = false 
 }) => {
   const [form] = Form.useForm()
-  const [isActive, setIsActive] = React.useState(true)
+  const [status, setStatus] = React.useState('LIVE')
   const isEditMode = !!initialData
   const { theme, currentTheme } = useTheme()
   
@@ -42,7 +43,7 @@ const AddStrategyDrawer = ({
   useEffect(() => {
     if (visible) {
       if (initialData) {
-        setIsActive(initialData.isActive !== undefined ? initialData.isActive : true)
+        setStatus(initialData.status || (initialData.isActive === false ? 'PAUSED' : 'LIVE'))
         form.setFieldsValue({
           name: initialData.name,
           description: initialData.description,
@@ -57,9 +58,14 @@ const AddStrategyDrawer = ({
           watchlistTrigger: initialData.watchlistTrigger,
           addPositionRules: initialData.addPositionRules,
           note: initialData.note,
+          riskPerTradePct: initialData.riskPerTradePct,
+          capitalAllocationPct: initialData.capitalAllocationPct,
+          holdingDaysMin: initialData.holdingDaysMin,
+          holdingDaysMax: initialData.holdingDaysMax,
+          killCriteria: initialData.killCriteria,
         })
       } else {
-        setIsActive(true)
+        setStatus('LIVE')
         form.resetFields()
         form.setFieldsValue({
           category: 'TREND_FOLLOWING',
@@ -71,8 +77,11 @@ const AddStrategyDrawer = ({
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields()
-      // 將 isActive 狀態加入到提交的資料中
-      onSubmit({ ...values, isActive })
+      if (values.holdingDaysMin != null && values.holdingDaysMax != null && values.holdingDaysMin > values.holdingDaysMax) {
+        form.setFields([{ name: 'holdingDaysMax', errors: ['最長天數不可小於最短天數'] }])
+        return
+      }
+      onSubmit({ ...values, status, isActive: STRATEGY_STATUS_MAP[status].selectable })
     } catch (error) {
       console.error('表單驗證失敗:', error)
     }
@@ -96,12 +105,13 @@ const AddStrategyDrawer = ({
       styles={{ body: { padding: 0, overflow: 'hidden' } }}
       extra={
         <Space>
-          <span style={{ marginRight: 8, fontSize: '12px' }}>啟用狀態：</span>
-          <Switch 
-            checked={isActive} 
-            onChange={setIsActive}
+          <span style={{ marginRight: 8, fontSize: '12px' }}>策略狀態：</span>
+          <Select
+            value={status}
+            onChange={setStatus}
             size="small"
-            style={{ marginRight: 16 }}
+            style={{ width: 110, marginRight: 16 }}
+            options={STRATEGY_STATUS.map(({ value, label }) => ({ value, label }))}
           />
           <Button onClick={handleCancel} style={{ borderRadius: '4px' }}>
             取消
@@ -308,6 +318,37 @@ const AddStrategyDrawer = ({
                 </Form.Item>
               </Col>
             </Row>
+          </div>
+
+          {/* 結構化風控：系統讀得懂，之後風險紅線與稽核會用到 */}
+          <div className='ml-md'>
+            <Row gutter={16}>
+              <Col span={8}>
+                <Form.Item label="單筆風險上限 (% 總資金)" name="riskPerTradePct" tooltip="1R 等於總資金的多少。例如 1 代表單筆最多虧總資金的 1%">
+                  <InputNumber placeholder="例如：1.00" style={{ width: '100%', borderRadius: '4px' }} min={0.01} max={100} precision={2} />
+                </Form.Item>
+              </Col>
+              <Col span={8}>
+                <Form.Item label="資金配置上限 (% 總資金)" name="capitalAllocationPct" tooltip="這個策略最多能動用總資金的多少">
+                  <InputNumber placeholder="例如：30.00" style={{ width: '100%', borderRadius: '4px' }} min={0.01} max={100} precision={2} />
+                </Form.Item>
+              </Col>
+              <Col span={8}>
+                <Form.Item label="預期持有天數">
+                  <Space.Compact style={{ width: '100%' }}>
+                    <Form.Item name="holdingDaysMin" noStyle>
+                      <InputNumber placeholder="最短" style={{ width: '50%' }} min={0} max={3650} precision={0} />
+                    </Form.Item>
+                    <Form.Item name="holdingDaysMax" noStyle>
+                      <InputNumber placeholder="最長" style={{ width: '50%' }} min={0} max={3650} precision={0} />
+                    </Form.Item>
+                  </Space.Compact>
+                </Form.Item>
+              </Col>
+            </Row>
+            <Form.Item label="停用條件" name="killCriteria" tooltip="事前寫好什麼情況要暫停這個策略，避免虧損時硬撐">
+              <TextArea rows={2} placeholder="例如：連續虧損 5 筆，或回撤超過 12% 就暫停檢討（選填）" style={{ borderRadius: '4px' }} />
+            </Form.Item>
           </div>
         </div>
 

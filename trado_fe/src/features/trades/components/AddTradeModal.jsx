@@ -1,10 +1,17 @@
 // src/features/trades/components/AddTradeModal.jsx
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Modal, Form, Input, Select, DatePicker, InputNumber, Button, Space, message, Segmented, Switch } from 'antd'
-import { PlusOutlined, EditOutlined } from '@ant-design/icons'
+import { Modal, Form, Input, Select, DatePicker, InputNumber, Button, Space, message, Segmented, Switch, Tooltip } from 'antd'
+import { PlusOutlined, EditOutlined, QuestionCircleOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useStrategies } from '@/features/strategies/hooks/useStrategies'
 import CategoryTag from '@/features/stockCategories/components/CategoryTag'
+import PreTradeCheckCard from './PreTradeCheckCard'
+import TradeCostCard from './TradeCostCard'
+import { useTradeCost } from '../hooks/useTradeCost'
+import '../styles/TradeCostCard.scss'
+import '../styles/ModalSplit.scss'
+import confirmPreTradeViolations from './confirmPreTradeViolations'
+import { usePreTradeCheck } from '../hooks/usePreTradeCheck'
 
 const { Option } = Select
 
@@ -28,8 +35,12 @@ const AddTradeModal = ({
   const [withPosition, setWithPosition] = useState(true)
   const withDeposit = Form.useWatch('withDeposit', form)
   const positionShares = Form.useWatch('positionShares', form)
+  const directionValue = Form.useWatch('direction', form)
+  const positionStopLoss = Form.useWatch('positionStopLoss', form)
+  const strategyValue = Form.useWatch('strategy', form)
   const positionPrice = Form.useWatch('positionPrice', form)
   const symbolValue = Form.useWatch('symbol', form)
+  const openDateValue = Form.useWatch('createdAt', form)
 
   // 獲取策略列表（只獲取啟用的策略）
   const { data: strategiesData, loading: strategiesLoading } = useStrategies(
@@ -56,6 +67,31 @@ const AddTradeModal = ({
   const systemStrategyId = useMemo(() => {
     return strategiesData?.list?.find(s => s.isSystem)?.id || null
   }, [strategiesData])
+
+  // 下單前檢查：只有「新增交易 + 同時建立倉位」才有試算所需的股數與價格
+  const checkParams = {
+    symbol: symbolValue && symbolValue.length === 4 ? symbolValue : '',
+    direction: directionValue,
+    shares: positionShares,
+    price: positionPrice,
+    stopLoss: positionStopLoss,
+    strategyId: strategyValue,
+  }
+  const preTradeEnabled = visible && !isEditMode && withPosition
+  // 新增且同時建立倉位：左邊填表單、右邊看試算與檢查；其餘情況維持單欄
+  const splitView = preTradeEnabled
+  const preTrade = usePreTradeCheck(checkParams, preTradeEnabled)
+  const tradeCost = useTradeCost(
+    {
+      action: directionValue === 'short' ? 'sell' : 'buy',
+      shares: positionShares,
+      price: positionPrice,
+      direction: directionValue,
+      symbol: symbolValue,
+      date: openDateValue ? openDateValue.format('YYYY-MM-DD') : null,
+    },
+    preTradeEnabled,
+  )
 
   // symbol 變動時，自動帶入既有族群歸類
   useEffect(() => {
@@ -158,6 +194,22 @@ const AddTradeModal = ({
       const values = isEditMode
         ? await form.validateFields().catch(() => form.getFieldsValue()) // 編輯模式：即使驗證失敗也取得表單值
         : await form.validateFields() // 新增模式：嚴格驗證
+
+      // 下單前檢查：有違規才打斷，使用者可選擇仍要送出（檢查失敗不阻擋）
+      if (!isEditMode && withPosition) {
+        const fresh = await preTrade.checkNow({
+          symbol: values.symbol,
+          direction: values.direction,
+          shares: values.positionShares,
+          price: values.positionPrice,
+          stopLoss: values.positionStopLoss,
+          strategyId: values.strategy,
+        })
+        if (fresh?.overall === 'violation') {
+          const proceed = await confirmPreTradeViolations(fresh)
+          if (!proceed) return
+        }
+      }
 
       // 策略 id 是 UUID（字串）；若清空則送 null（後端會自動導向系統「未分類」策略）
       const strategyIdValue = values.strategy || null
@@ -262,7 +314,9 @@ const AddTradeModal = ({
         if (open) symbolInputRef.current?.focus()
       }}
       className='add-trade-modal'
-      width={560}
+      width={splitView ? 920 : 560}
+      centered
+      styles={{ body: { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', paddingRight: 4 } }}
       footer={[
         <Button key="cancel" onClick={handleCancel} size="middle" style={{ borderRadius: '4px' }}>
           取消
@@ -283,6 +337,8 @@ const AddTradeModal = ({
         form={form}
         layout="vertical"
       >
+        <div className={`modal-split ${splitView ? 'is-split' : ''}`}>
+        <div className="modal-split-main">
         <Form.Item
           label="多空"
           name="direction"
@@ -416,7 +472,14 @@ const AddTradeModal = ({
 
             <div className='useBetween gap-md'>
               <Form.Item
-                label={<>停損價 <span className='optional-tag'>選填</span></>}
+                label={
+                  <span className='useCenter gap-xs'>
+                    停損價 <span className='optional-tag'>選填</span>
+                    <Tooltip title="填了才能算 R 值（每單位盈虧 ÷ 進場價到停損價的距離）。儀表板用它算平均 R、R 分布與停損遵守率">
+                      <QuestionCircleOutlined style={{ color: '#999' }} />
+                    </Tooltip>
+                  </span>
+                }
                 name="positionStopLoss"
                 className='flex-1'
                 rules={[
@@ -424,7 +487,7 @@ const AddTradeModal = ({
                 ]}
               >
                 <InputNumber
-                  placeholder="觸發停損的價格"
+                  placeholder="例：進場 100、停損 95 → 1R = 5 元"
                   style={{ width: '100%', borderRadius: '4px' }}
                   min={0}
                   precision={2}
@@ -484,6 +547,18 @@ const AddTradeModal = ({
             </div>
           </>
         )}
+        </div>
+
+        {splitView && (
+          <aside className="modal-split-aside">
+            <TradeCostCard {...tradeCost} />
+            <PreTradeCheckCard
+              {...preTrade}
+              onApplyShares={(n) => form.setFieldsValue({ positionShares: n })}
+            />
+          </aside>
+        )}
+        </div>
       </Form>
     </Modal>
   )

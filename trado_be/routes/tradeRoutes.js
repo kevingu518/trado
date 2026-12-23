@@ -11,9 +11,16 @@ router.use(authenticate);
 // Trade routes - 使用 asyncHandler 包裝，不需要 .bind()
 router.get('/', asyncHandler(tradeController.getAllTrades));
 router.post('/', asyncHandler(tradeController.createTrade));
+router.post('/cost-estimate', asyncHandler(tradeController.estimateCost));
 
 // Daily positions（必須在 /:id 之前，避免被 /:id 比對掉）
 router.get('/daily-positions', asyncHandler(tradeController.getDailyPositions));
+
+// 批次改標策略（必須在 /:id 之前）
+router.patch('/batch-strategy', asyncHandler(tradeController.batchUpdateStrategy));
+
+// 匯出 CSV（必須在 /:id 之前，否則 export 會被當成一個 id）
+router.get('/export', asyncHandler(tradeController.exportTrades));
 
 // Position routes (必須在 /:id 之前，避免路由衝突)
 router.get('/:id/positions', asyncHandler(tradeController.getPositions));

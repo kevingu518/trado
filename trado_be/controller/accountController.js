@@ -40,8 +40,13 @@ const accountController = {
   },
 
   async setCashBalance(req, res) {
-    const { balance } = req.body;
-    const data = await AccountService.setCashBalance(req.user.id, balance);
+    const { balance, date } = req.body;
+    const data = await AccountService.setCashBalance(req.user.id, balance, date);
+    res.json({ success: true, data });
+  },
+
+  async getCashHealth(req, res) {
+    const data = await AccountService.getCashHealth(req.user.id);
     res.json({ success: true, data });
   },
 };

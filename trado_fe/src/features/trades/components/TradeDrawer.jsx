@@ -1,4 +1,5 @@
 // src/features/trades/components/TradeDrawer.jsx
+import { usePrivacy } from '@/contexts/PrivacyContext'
 import React, { useState, useEffect } from 'react'
 import { 
   Drawer, Row, Col, Card, Form, Input, Select, Rate,
@@ -88,6 +89,7 @@ const TradeDrawer = ({
   onPositionAddedRef, // 用於存儲刷新函數的 ref
   onDeleteTrade,      // 刪除整筆交易的 callback
 }) => {
+  const { mask } = usePrivacy()
   // ------------------ hooks ------------------
   const root = getComputedStyle(document.documentElement)
   const CLR_UP = root.getPropertyValue('--color-up').trim()
@@ -188,7 +190,7 @@ const TradeDrawer = ({
       dataIndex: 'price',
       width: 80,
       editable: true,
-      render: (text) => text ? `$${parseFloat(text).toFixed(2)}` : '-',
+      render: (text) => text ? mask(`$${parseFloat(text).toFixed(2)}`) : '-',
     },
     {
       title: '數量',
@@ -196,7 +198,7 @@ const TradeDrawer = ({
       key: 'shares',
       width: 80,
       editable: true,
-      render: (text) => text ? text.toLocaleString() : '-',
+      render: (text) => text ? mask(text.toLocaleString()) : '-',
     },
     {
       title: '停損價',
@@ -204,7 +206,7 @@ const TradeDrawer = ({
       key: 'stopLoss',
       width: 80,
       editable: true,
-      render: (text) => text ? `$${parseFloat(text).toFixed(2)}` : '-',
+      render: (text) => text ? mask(`$${parseFloat(text).toFixed(2)}`) : '-',
     },
     {
       title: '備註',
@@ -549,19 +551,19 @@ const TradeDrawer = ({
                   <div style={{ fontSize: 13, lineHeight: 1.9 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#8c8c8c' }}>數量</span>
-                      <span>{tradeData.totalShares?.toLocaleString() || 0} 股</span>
+                      <span>{mask(tradeData.totalShares?.toLocaleString() || 0)} 股</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#8c8c8c' }}>平均買價</span>
-                      <span>${tradeData.avgPrice ? parseFloat(tradeData.avgPrice).toFixed(2) : '0.00'}</span>
+                      <span>${mask(tradeData.avgPrice ? parseFloat(tradeData.avgPrice).toFixed(2) : '0.00')}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#8c8c8c' }}>平均賣價</span>
-                      <span>{tradeData.avgSellPrice != null ? `$${parseFloat(tradeData.avgSellPrice).toFixed(2)}` : '—'}</span>
+                      <span>{tradeData.avgSellPrice != null ? mask(`$${parseFloat(tradeData.avgSellPrice).toFixed(2)}`) : '—'}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#8c8c8c' }}>建倉成本</span>
-                      <span>${tradeData.totalValue ? parseFloat(tradeData.totalValue).toFixed(2) : '0.00'}</span>
+                      <span>${mask(tradeData.totalValue ? parseFloat(tradeData.totalValue).toFixed(2) : '0.00')}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#8c8c8c' }}>持倉天數</span>
@@ -583,7 +585,7 @@ const TradeDrawer = ({
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#8c8c8c' }}>淨損益</span>
                       <span style={{ color: pnlColor(tradeData.netProfitLoss), fontWeight: 500 }}>
-                        {tradeData.netProfitLoss > 0 ? '+' : ''}{tradeData.netProfitLoss?.toLocaleString() || 0}
+                        {mask(`${tradeData.netProfitLoss > 0 ? '+' : ''}${tradeData.netProfitLoss?.toLocaleString() || 0}`)}
                       </span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -595,7 +597,7 @@ const TradeDrawer = ({
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#8c8c8c' }}>已實現</span>
                       <span style={{ color: pnlColor(tradeData.profitLoss), fontWeight: 500 }}>
-                        {tradeData.profitLoss > 0 ? '+' : ''}{tradeData.profitLoss?.toLocaleString() || 0}
+                        {mask(`${tradeData.profitLoss > 0 ? '+' : ''}${tradeData.profitLoss?.toLocaleString() || 0}`)}
                       </span>
                     </div>
                     {tradeData.status === 'open' && (
@@ -603,18 +605,18 @@ const TradeDrawer = ({
                         <span style={{ color: '#8c8c8c' }}>未實現</span>
                         <span style={{ color: tradeData.unrealizedPnL != null ? pnlColor(tradeData.unrealizedPnL) : '#8c8c8c', fontWeight: 500 }}>
                           {tradeData.unrealizedPnL != null
-                            ? `${tradeData.unrealizedPnL > 0 ? '+' : ''}${tradeData.unrealizedPnL.toLocaleString()}`
+                            ? mask(`${tradeData.unrealizedPnL > 0 ? '+' : ''}${tradeData.unrealizedPnL.toLocaleString()}`)
                             : '—'}
                         </span>
                       </div>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#8c8c8c' }}>手續費</span>
-                      <span>{tradeData.totalFee ? `-${tradeData.totalFee.toLocaleString()}` : '—'}</span>
+                      <span>{tradeData.totalFee ? mask(`-${tradeData.totalFee.toLocaleString()}`) : '—'}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#8c8c8c' }}>稅</span>
-                      <span>{tradeData.totalTax ? `-${tradeData.totalTax.toLocaleString()}` : '—'}</span>
+                      <span>{tradeData.totalTax ? mask(`-${tradeData.totalTax.toLocaleString()}`) : '—'}</span>
                     </div>
                   </div>
                 </div>
