@@ -297,7 +297,7 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
               label="現金比重"
               value={fmtPct(exposureData?.cashRatio)}
               status={cashBelowMin ? 'warning' : 'neutral'}
-              hint={`現金 ÷ 總資產。v1 下限 ${fmtPct(thresholds.cashMin, 0)}`}
+              hint={`現金 ÷ 總資產。下限 ${fmtPct(thresholds.cashMin, 0)}`}
               sub={`現金 ${mask(fmtWan(data?.account?.cashBalance))}`}
             />
             <RiskKpi
@@ -326,7 +326,7 @@ const ExposureOverview = ({ exposure, tableHeight }) => {
               label="總停損風險"
               value={stopRisk?.ratio == null ? '—' : fmtPct(stopRisk.ratio, 2)}
               status={stopOverBudget ? 'warning' : 'neutral'}
-              hint={`Σ(成本 − 停損) × 股數 ÷ 總資產。v1 上限 ${fmtPct(thresholds.stopRiskMax, 0)}；沒有有效停損的部位不計入`}
+              hint={`Σ(成本 − 停損) × 股數 ÷ 總資產。上限 ${fmtPct(thresholds.stopRiskMax, 0)}；沒有有效停損的部位不計入`}
               sub={
                 stopRisk?.uncoveredPositions > 0
                   ? `約 ${mask(fmtWan(stopRisk.total))} 元 · ${stopRisk.uncoveredPositions} 筆未設停損`

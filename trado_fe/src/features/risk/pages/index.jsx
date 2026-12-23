@@ -17,12 +17,14 @@ import {
   CheckOutlined,
   EditOutlined,
   ReloadOutlined,
+  SettingOutlined,
   UndoOutlined,
 } from '@ant-design/icons'
 import { useRiskAlerts } from '../contexts/RiskAlertsContext'
 import { useRiskExposure } from '../hooks/useRiskExposure'
 import ExposureOverview, { ExposureAnalysis } from '../components/ExposureOverview'
 import RiskKpi from '../components/RiskKpi'
+import RiskRulesModal from '../components/RiskRulesModal'
 import '../styles/index.scss'
 
 const ALERT_META = {
@@ -57,6 +59,16 @@ const RiskCenter = () => {
   const exposure = useRiskExposure()
 
   const [filter, setFilter] = useState('pending')
+  const [rulesOpen, setRulesOpen] = useState(false)
+  // 接近停損的比例由使用者設定，文案跟著變
+  const nearPct = exposure.data?.thresholds?.nearStopPct ?? 0.03
+  const nearLabel = `${Number((nearPct * 100).toFixed(2))}%`
+
+  // 門檻改了：曝險與警示（接近停損會變）都要重抓
+  const handleRulesSaved = () => {
+    exposure.refresh()
+    refresh()
+  }
 
   const root = getComputedStyle(document.documentElement)
   const CLR_UP = root.getPropertyValue('--color-up').trim()
@@ -162,7 +174,7 @@ const RiskCenter = () => {
     },
     {
       title: (
-        <Tooltip title="以停損價為基準。負數＝已跌破；+3% 內視為接近">
+        <Tooltip title={`以停損價為基準。負數＝已跌破；+${nearLabel} 內視為接近`}>
           <span className="risk-th-help">距停損</span>
         </Tooltip>
       ),
@@ -256,6 +268,9 @@ const RiskCenter = () => {
           />
         </div>
         <Space size={8} wrap>
+          <Button className="rounded-sm" icon={<SettingOutlined />} onClick={() => setRulesOpen(true)}>
+            風險門檻
+          </Button>
           <Button className="rounded-sm" icon={<ReloadOutlined />} onClick={refresh} loading={loading}>
             重新整理
           </Button>
@@ -294,8 +309,8 @@ const RiskCenter = () => {
               label="接近停損"
               value={summary.near}
               status={summary.near > 0 ? 'warning' : 'neutral'}
-              hint="距停損 3% 內，先想好怎麼做"
-              sub="距停損 3% 內"
+              hint={`距停損 ${nearLabel} 內，先想好怎麼做`}
+              sub={`距停損 ${nearLabel} 內`}
             />
             <RiskKpi
               label="未設停損"
@@ -355,6 +370,7 @@ const RiskCenter = () => {
 
       {/* 集中度、族群偏離、建議：三欄並排，橫跨整個頁寬 */}
       <ExposureAnalysis exposure={exposure} />
+      <RiskRulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} onSaved={handleRulesSaved} />
     </div>
   )
 }

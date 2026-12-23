@@ -1,6 +1,7 @@
 import prisma from '../config/database.js';
 import StockPriceService from './StockPriceService.js';
 import { NotFoundError, ValidationError } from '../errors/index.js';
+import RiskBudgetService from './RiskBudgetService.js';
 
 /**
  * 停損警示
@@ -98,10 +99,11 @@ class RiskAlertService {
       }),
     ]);
     const marketIso = marketRow ? toIso(marketRow.date) : null;
+    const { nearStopPct } = await RiskBudgetService.getBudget(userId);
 
     const alerts = [];
     for (const trade of positions) {
-      const alert = this._buildAlert(trade, latestPrices[trade.symbol], marketIso);
+      const alert = this._buildAlert(trade, latestPrices[trade.symbol], marketIso, nearStopPct);
       if (alert) alerts.push(alert);
     }
 
@@ -151,7 +153,7 @@ class RiskAlertService {
   /**
    * 單一持倉的警示。沒有異常回 null（正常持倉不該出現在警示清單）
    */
-  _buildAlert(trade, priceInfo, marketIso) {
+  _buildAlert(trade, priceInfo, marketIso, nearPct = NEAR_STOP_PCT) {
     const isLong = trade.direction !== 'short';
     const shares = trade.totalShares || 0;
     const avgPrice = trade.avgPrice != null ? Number(trade.avgPrice) : null;
@@ -221,7 +223,7 @@ class RiskAlertService {
     if (distance <= 0) {
       return { ...base, alertType: 'breach', severity: SEVERITY.breach };
     }
-    if (distance <= NEAR_STOP_PCT) {
+    if (distance <= nearPct) {
       return { ...base, alertType: 'near', severity: SEVERITY.near };
     }
     return null;
