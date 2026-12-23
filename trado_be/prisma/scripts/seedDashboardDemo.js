@@ -421,8 +421,9 @@ const createTrade = async ({ user, strategyIds, feeDiscount, def }) => {
     });
   }
 
-  await prisma.tradeStrategy.create({
-    data: { tradeId: trade.id, strategyId },
+  await prisma.trade.update({
+    where: { id: trade.id },
+    data: { strategyId },
   });
 
   // 一律走正式流程算統計（總股數、均價、損益、持有天數…），

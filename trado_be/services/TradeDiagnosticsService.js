@@ -9,8 +9,7 @@ import RiskService from './RiskService.js';
  * 缺淨損益的交易整筆排除；缺毛利／費用／稅的交易不列入成本分析。
  * 兩者都回報排除筆數，不把「沒資料」當成 0。
  *
- * 策略歸屬：一筆交易只算一次，以 Trade.strategyId 為準，
- * 沒有才取 TradeStrategy 最早的一筆，避免矩陣合計重複計算。
+ * 策略歸屬：一筆交易只算一次，以 Trade.strategyId 為唯一來源。
  */
 
 export const HOLDING_BUCKETS = [
@@ -100,10 +99,9 @@ const toRow = (t) => {
     id: t.id,
     symbol: t.symbol,
     direction: t.direction,
-    strategy: t.strategy?.name || t.strategies[0]?.strategy.name || '未分類',
+    strategy: t.strategy?.name || '未分類',
     // 沒綁策略、或綁的是系統「未分類」，都算未分類
-    uncategorized: !(t.strategy || t.strategies[0]?.strategy) ||
-      !!(t.strategy ? t.strategy.isSystem : t.strategies[0]?.strategy.isSystem),
+    uncategorized: !t.strategy || !!t.strategy.isSystem,
     closedDate: t.closedAt.toISOString().slice(0, 10),
     holdingDays,
     bucket: bucketOf(holdingDays),
@@ -142,11 +140,6 @@ class TradeDiagnosticsService {
       orderBy: { closedAt: 'asc' },
       include: {
         strategy: { select: { name: true, isSystem: true } },
-        strategies: {
-          orderBy: { createdAt: 'asc' },
-          take: 1,
-          select: { strategy: { select: { name: true, isSystem: true } } },
-        },
         positionAdjustments: {
           where: { deletedAt: null },
           select: { action: true, shares: true, price: true },

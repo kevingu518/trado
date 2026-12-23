@@ -312,10 +312,7 @@ class StrategyService {
     const whereClause = {
       status: 'closed',
       closedAt: { not: null },
-      OR: [
-        { strategyId },
-        { strategies: { some: { strategyId } } }
-      ],
+      strategyId,
     };
 
     // 如果有時間範圍，加入 closedAt 條件
@@ -626,19 +623,15 @@ class StrategyService {
   }
 
   /**
-   * 取得指定交易已綁定的所有策略 ID（包含 Trade.strategyId 與 TradeStrategy 關聯表）
+   * 取得指定交易已綁定的策略 ID（Trade.strategyId 為唯一來源）
    */
   async getLinkedStrategyIds(tradeId) {
     const trade = await prisma.trade.findUnique({
       where: { id: tradeId },
-      select: {
-        strategyId: true,
-        strategies: { select: { strategyId: true } },
-      },
+      select: { strategyId: true },
     });
-    if (!trade) return [];
-    const ids = [trade.strategyId, ...trade.strategies.map((s) => s.strategyId)].filter(Boolean);
-    return [...new Set(ids)];
+    if (!trade?.strategyId) return [];
+    return [trade.strategyId];
   }
 
   /**

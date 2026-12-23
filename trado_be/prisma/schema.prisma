@@ -121,7 +121,6 @@ model Trade {
   closedAt            DateTime?            @db.Timestamp(6)
   updatedAt           DateTime             @updatedAt @db.Timestamp(6)
   positionAdjustments PositionAdjustment[]
-  strategies          TradeStrategy[]
   strategyId          String?              @db.VarChar(36)
   strategy            Strategy?            @relation(fields: [strategyId], references: [id], onDelete: SetNull)
   riskAlertAcks       RiskAlertAck[]
@@ -200,26 +199,12 @@ model Strategy {
   isSystem    Boolean  @default(false)  // 系統建立的未分類策略，每個使用者一筆，不可編輯/刪除
   createdAt   DateTime @default(now()) @db.Timestamp(6)
   updatedAt   DateTime @updatedAt @db.Timestamp(6)
-  trades      TradeStrategy[]
   directTrades Trade[]
   performance StrategyPerformance[]  // 績效快照
 
   @@index([userId])
   @@index([userId, isSystem])
   @@index([category])
-}
-
-model TradeStrategy {
-  id         String   @id @default(uuid()) @db.VarChar(36)
-  tradeId    String   @db.VarChar(36)
-  strategyId String   @db.VarChar(36)
-  trade      Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
-  strategy   Strategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
-  createdAt  DateTime @default(now()) @db.Timestamp(6)
-
-  @@unique([tradeId, strategyId])
-  @@index([tradeId])
-  @@index([strategyId])
 }
 
 model StrategyPerformance {

@@ -35,13 +35,8 @@ export function buildTradeWhere(userId, options = {}) {
     ...(symbol && { symbol }),
     ...(direction && ['long', 'short'].includes(direction) && { direction }),
     ...(Object.keys(createdAt).length > 0 && { createdAt }),
-    // 策略篩選：同時涵蓋 Trade.strategyId（直接綁定）與 TradeStrategy 關聯表
-    ...(strategy && {
-      OR: [
-        { strategyId: strategy },
-        { strategies: { some: { strategyId: strategy } } },
-      ],
-    }),
+    // 策略篩選：以 Trade.strategyId 為唯一來源（TD-128）
+    ...(strategy && { strategyId: strategy }),
   };
 }
 
