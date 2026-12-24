@@ -9,6 +9,8 @@ router.use(authenticate);
 
 router.get('/alerts', asyncHandler(riskController.getAlerts));
 router.get('/exposure', asyncHandler(riskController.getExposure));
+router.get('/rules', asyncHandler(riskController.getRules));
+router.put('/rules', asyncHandler(riskController.updateRules));
 router.post('/pre-trade-check', asyncHandler(riskController.preTradeCheck));
 router.post('/alerts/ack', asyncHandler(riskController.ackAlert));
 router.delete('/alerts/ack', asyncHandler(riskController.unackAlert));

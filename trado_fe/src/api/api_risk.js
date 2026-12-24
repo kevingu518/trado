@@ -23,3 +23,7 @@ export const ackAllRiskAlertsApi = () => request.post('/risk/alerts/ack-all');
  * { symbol, direction, shares, price, stopLoss?, strategyId? }
  */
 export const preTradeCheckApi = (payload) => request.post('/risk/pre-trade-check', payload);
+
+/** 風險門檻設定（TD-116）。PUT 欄位傳 null 代表該項恢復預設 */
+export const getRiskRulesApi = () => request.get('/risk/rules');
+export const updateRiskRulesApi = (payload) => request.put('/risk/rules', payload);

@@ -70,6 +70,7 @@ model User {
   updatedAt      DateTime  @updatedAt @db.Timestamp(6)
   trades         Trade[]
   strategies     Strategy[]
+  riskRule       RiskRule?
   accountTransactions AccountTransaction[]
   balanceSnapshots    BalanceSnapshot[]
   stockCategories     StockCategory[]
@@ -420,4 +421,18 @@ model ImportMapping {
 
   @@unique([userId, sourceName])
   @@index([userId])
+}
+
+/// 使用者自訂的風險門檻（TD-116）。欄位為 null 代表沿用系統預設
+model RiskRule {
+  userId             String   @id @db.VarChar(36)
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  singlePositionMax  Float?
+  singleSectorMax    Float?
+  cashMin            Float?
+  betaLow            Float?
+  betaHigh           Float?
+  stopRiskMax        Float?
+  nearStopPct        Float?
+  updatedAt          DateTime @updatedAt @db.Timestamp(6)
 }
