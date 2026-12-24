@@ -136,14 +136,22 @@ test('空單部分回補：剩下的空單股數與放空均價不變', () => {
   assert.equal(m.entryCount, 2);
 });
 
-// ── 已知問題：以下行為不符合預期，先記錄下來（todo 不會讓測試失敗）──
-
-test('賣出手續費不應該影響剩餘持股的平均成本', {
-  todo: '目前賣出時會把賣出手續費從剩餘持股成本扣掉，部分賣出後的 avgPrice 會略低；全部平倉的損益不受影響',
-}, () => {
+test('賣出手續費不影響剩餘持股的平均成本（TD-142）', () => {
   const m = computePositionMetrics(
     [buy('2026-01-02', 1000, 100, 0), sell('2026-01-10', 500, 110, 100)],
     { now: NOW },
   );
-  assert.equal(m.avgPrice, 100); // 實際會得到 99.8
+  assert.equal(m.totalShares, 500);
+  assert.equal(m.avgPrice, 100);
+  assert.equal(m.totalFee, 100);
+});
+
+test('分批賣出後全部平倉：淨損益仍扣掉全部手續費', () => {
+  const m = computePositionMetrics(
+    [buy('2026-01-02', 1000, 100, 0), sell('2026-01-10', 500, 110, 100), sell('2026-01-12', 500, 120, 100)],
+    { now: NOW },
+  );
+  assert.equal(m.shouldBeClosed, true);
+  assert.equal(m.grossProfitLoss, 15000);
+  assert.equal(m.netProfitLoss, 14800);
 });

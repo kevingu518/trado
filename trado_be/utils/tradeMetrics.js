@@ -4,7 +4,7 @@
  *
  * 成本法：加權平均。
  *  - 買進：成本 += 股數 × 價格 + 手續費
- *  - 賣出：按當時平均成本沖銷持股
+ *  - 賣出：按當時平均成本沖銷持股；賣出手續費不影響剩餘持股的平均成本，只計入淨損益
  *  - 損益只在股數歸零（已平倉）時計算：毛損益 = 賣出總額 − 買進總額，淨損益再扣全部手續費與證交稅
  *  - 空單鏡像處理：賣出是建倉、買進是回補；avgPrice 是平均放空價（不含費用）。
  *    舊版把空單當多單算，開了空單就被判成已平倉並顯示虛假獲利（TD-127 發現）
@@ -57,7 +57,7 @@ export const computePositionMetrics = (adjustments, { direction = 'long', closed
         const avgCostPerShare = totalCost / totalShares;
         const sharesToSell = Math.min(shares, totalShares);
         totalShares -= sharesToSell;
-        totalCost -= (sharesToSell * avgCostPerShare) + fee;
+        totalCost -= sharesToSell * avgCostPerShare; // 賣出手續費不進剩餘持股成本（TD-142）
       }
     }
   }
