@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 import { useBalance, useBalanceHistory, useCashHealth } from '../hooks/useAccount';
 import CashHealthBanner from './CashHealthBanner';
 import DepositModal from './DepositModal';
+import DividendSection from './DividendSection';
 import WithdrawModal from './WithdrawModal';
 import { useTheme } from '@/contexts/ThemeContext';
 import { colorThemes } from '@/config/colorThemes';
@@ -262,6 +263,8 @@ const BalanceManagement = () => {
         loading={loading}
         availableBalance={balance.availableBalance}
       />
+
+      <DividendSection onChanged={() => { fetchBalance(); fetchHealth(); }} />
 
       {/* 設定現金餘額 Modal */}
       <Modal

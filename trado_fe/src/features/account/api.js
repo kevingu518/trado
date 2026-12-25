@@ -46,6 +46,14 @@ export const accountAPI = {
   getCashHealth: () =>
     request.get('/account/cash-health'),
 
+  // 現金股利：系統依除息日前持股試算，含使用者覆寫
+  getDividends: () =>
+    request.get('/account/dividends'),
+
+  // 修改股利實際入帳金額（amount = null 恢復試算值，0 = 不入帳）
+  setDividendAmount: (data) =>
+    request.put('/account/dividends', data),
+
   // ========== 交易設定相關 ==========
   // 取得交易設定
   getTradeSettings: () => 

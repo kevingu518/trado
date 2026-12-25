@@ -26,6 +26,7 @@ import CorporateActionService, { applyCorporateActions } from './CorporateAction
 import StockPriceService from './StockPriceService.js';
 import { BENCHMARKS, DEFAULT_BENCHMARK } from '../utils/benchmarks.js';
 import { xirr } from '../utils/xirr.js';
+import { computeDividends, isCashOnlyEvent } from '../utils/dividends.js';
 
 export const TRADING_DAYS_PER_YEAR = 252;
 export const DEFAULT_RISK_FREE_RATE = 0.015; // 台股一年期定存概略值，可在呼叫端覆寫
@@ -57,8 +58,11 @@ const stdev = (arr) => {
  * 帳務異動對現金的影響（正 = 現金增加）。
  * adjust 是「帶日期的現金校準」，金額本身就帶正負號，與入金出金不同。
  */
+/** 股利是投資收益，不是外部資金進出：不算 TWR 的當期現金流，也不進 XIRR 的投入／提領 */
+export const isExternalFlow = (t) => t.type !== 'dividend';
+
 export const signedCashAmount = (t) => {
-  if (t.type === 'deposit' || t.type === 'adjust') return t.amount;
+  if (t.type === 'deposit' || t.type === 'adjust' || t.type === 'dividend') return t.amount;
   return -t.amount;
 };
 
@@ -146,7 +150,7 @@ class EquityService {
    * 從 DB（可選：補抓外部）載入多個 symbol 的收盤價序列
    * @returns {Promise<Map<string, Array<{date: string, close: number}>>>}
    */
-  async loadPrices(symbols, fromIso, toIsoDate, { allowFetch = false, adjust = true } = {}) {
+  async loadPrices(symbols, fromIso, toIsoDate, { allowFetch = false, adjust = true, cashEventsInLedger = false } = {}) {
     const uniq = [...new Set(symbols.filter(Boolean))];
     const out = new Map(uniq.map((s) => [s, []]));
     if (uniq.length === 0) return out;
@@ -193,7 +197,8 @@ class EquityService {
         toIsoDate
       );
       for (const [symbol, rows] of out) {
-        const acts = actions.get(symbol) || [];
+        // 純現金息已由帳本入帳（TD-138），價格不能再還原，否則股利會被算兩次
+        const acts = (actions.get(symbol) || []).filter((a) => !(cashEventsInLedger && isCashOnlyEvent(a)));
         if (acts.length === 0 || rows.length === 0) continue;
         // close 一律代表「用來算報酬的價格」，原始價留在 rawClose，避免呼叫端誤用
         out.set(
@@ -235,9 +240,7 @@ class EquityService {
       }),
     ]);
 
-    return {
-      cashAdjustment: Number(user?.cashAdjustment || 0),
-      fills: fills.map((f) => ({
+    const fillRows = fills.map((f) => ({
         date: toIso(f.timestamp),
         action: f.action,
         shares: f.shares,
@@ -246,13 +249,60 @@ class EquityService {
         tax: f.tax || 0,
         symbol: f.trade?.symbol || null,
         direction: f.trade?.direction || 'long',
-      })),
-      txns: txns
-        // set_balance 只是舊版 log，實際金額已反映在 cashAdjustment；
-        // adjust 是新版帶日期的現金校準，要參與計算
-        .filter((t) => t.type === 'deposit' || t.type === 'withdraw' || t.type === 'adjust')
-        .map((t) => ({ date: toIso(t.date), type: t.type, amount: t.amount })),
+      }));
+
+    const dividends = await this._loadDividends(userId, fillRows);
+    const txnRows = txns
+      // set_balance 只是舊版 log，實際金額已反映在 cashAdjustment；
+      // adjust 是新版帶日期的現金校準，要參與計算
+      .filter((t) => t.type === 'deposit' || t.type === 'withdraw' || t.type === 'adjust')
+      .map((t) => ({ date: toIso(t.date), type: t.type, amount: t.amount }));
+    // 股利以 type = 'dividend' 併入帳務異動，依日期排序
+    const merged = [
+      ...txnRows,
+      ...dividends.filter((d) => d.amount !== 0).map((d) => ({ date: d.exDate, type: 'dividend', amount: d.amount })),
+    ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+    return {
+      cashAdjustment: Number(user?.cashAdjustment || 0),
+      fills: fillRows,
+      txns: merged,
+      dividends,
     };
+  }
+
+  /**
+   * 依成交與除權息事件算出現金股利（含使用者覆寫），見 utils/dividends.js
+   */
+  async _loadDividends(userId, fillRows) {
+    const symbols = [...new Set(fillRows.map((f) => f.symbol).filter(Boolean))];
+    if (symbols.length === 0) return [];
+    const today = todayIso();
+    const [actionRows, overrideRows] = await Promise.all([
+      prisma.corporateAction.findMany({
+        where: { symbol: { in: symbols }, exDate: { lte: new Date(today) }, kind: '息' },
+        select: { symbol: true, exDate: true, kind: true, cashDividend: true, stockRatio: true },
+      }),
+      prisma.dividendOverride.findMany({ where: { userId } }),
+    ]);
+    return computeDividends({
+      fills: fillRows,
+      actions: actionRows.map((a) => ({
+        symbol: a.symbol,
+        exDate: toIso(a.exDate),
+        kind: a.kind,
+        cashDividend: a.cashDividend != null ? Number(a.cashDividend) : null,
+        stockRatio: a.stockRatio != null ? Number(a.stockRatio) : null,
+      })),
+      overrides: overrideRows.map((o) => ({ symbol: o.symbol, exDate: toIso(o.exDate), amount: o.amount, notes: o.notes })),
+      today,
+    });
+  }
+
+  /** 給 API 用：目前所有股利入帳（系統試算 + 覆寫） */
+  async getDividends(userId) {
+    const ledger = await this._loadLedger(userId);
+    return ledger.dividends;
   }
 
   /**
@@ -309,6 +359,7 @@ class EquityService {
       flows.push({ date: firstActivity, amount: -ledger.cashAdjustment });
     }
     for (const t of ledger.txns) {
+      if (!isExternalFlow(t)) continue; // 股利是投資收益，已含在期末淨值裡
       if (t.date > endDate) continue; // 期末之後的出入金不屬於這個期間
       flows.push({ date: t.date, amount: -signedCashAmount(t) });
     }
@@ -346,14 +397,13 @@ class EquityService {
     const toIsoDate = cap < todayIso() ? cap : todayIso();
 
     const heldSymbols = [...new Set(ledger.fills.map((f) => f.symbol).filter(Boolean))];
-    const prices = await this.loadPrices(
-      [...heldSymbols, benchmark],
-      fromIso,
-      toIsoDate,
-      { allowFetch }
-    );
+    // 持股用「原始價」（純現金息由帳本入帳）；基準維持還原價（含息報酬）
+    const [heldPrices, benchPrices] = await Promise.all([
+      this.loadPrices(heldSymbols, fromIso, toIsoDate, { allowFetch, cashEventsInLedger: true }),
+      this.loadPrices([benchmark], fromIso, toIsoDate, { allowFetch }),
+    ]);
 
-    const benchRows = prices.get(benchmark) || [];
+    const benchRows = benchPrices.get(benchmark) || [];
     const benchByDate = new Map(benchRows.map((r) => [r.date, r.close]));
 
     // 交易日曆
@@ -373,7 +423,7 @@ class EquityService {
     } else {
       const union = new Set();
       for (const s of heldSymbols) {
-        for (const r of prices.get(s) || []) union.add(r.date);
+        for (const r of heldPrices.get(s) || []) union.add(r.date);
       }
       for (const f of ledger.fills) {
         if (f.date >= fromIso && f.date <= toIsoDate) union.add(f.date);
@@ -393,7 +443,7 @@ class EquityService {
 
     const closeLookup = new Map();
     for (const symbol of heldSymbols) {
-      closeLookup.set(symbol, makeCloseLookup(prices.get(symbol) || []));
+      closeLookup.set(symbol, makeCloseLookup(heldPrices.get(symbol) || []));
     }
     // 游標：成交與出入金都照日期遞增走訪
     let fi = 0;
@@ -416,7 +466,7 @@ class EquityService {
         // 週五到下個交易日之間的入金屬於下個交易日。只認「日期等於當天」會漏掉它，
         // 這筆錢就會被當成報酬（TD-124）。
         // 第一天套用的是期初資產，TWR 從第二天才開始算，不受影響。
-        netFlow += signed;
+        if (isExternalFlow(t)) netFlow += signed;
         ti += 1;
       }
 

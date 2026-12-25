@@ -126,7 +126,7 @@ class CorporateActionService {
         symbol: { in: uniq },
         exDate: { gt: new Date(fromIso), lte: new Date(toIso) },
       },
-      select: { symbol: true, exDate: true, factor: true },
+      select: { symbol: true, exDate: true, factor: true, kind: true, cashDividend: true, stockRatio: true },
       orderBy: { exDate: 'asc' },
     });
 
@@ -134,6 +134,9 @@ class CorporateActionService {
       out.get(r.symbol)?.push({
         exDate: r.exDate.toISOString().slice(0, 10),
         factor: Number(r.factor),
+        kind: r.kind,
+        cashDividend: r.cashDividend != null ? Number(r.cashDividend) : null,
+        stockRatio: r.stockRatio != null ? Number(r.stockRatio) : null,
       });
     }
     return out;
