@@ -45,6 +45,17 @@ const accountController = {
     res.json({ success: true, data });
   },
 
+  async getDividends(req, res) {
+    const data = await AccountService.getDividends(req.user.id);
+    res.json({ success: true, data });
+  },
+
+  async setDividendAmount(req, res) {
+    const { symbol, exDate, amount, notes } = req.body;
+    const data = await AccountService.setDividendAmount(req.user.id, { symbol, exDate, amount, notes });
+    res.json({ success: true, data });
+  },
+
   async getCashHealth(req, res) {
     const data = await AccountService.getCashHealth(req.user.id);
     res.json({ success: true, data });

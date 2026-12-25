@@ -71,6 +71,7 @@ model User {
   trades         Trade[]
   strategies     Strategy[]
   riskRule       RiskRule?
+  dividendOverrides DividendOverride[]
   accountTransactions AccountTransaction[]
   balanceSnapshots    BalanceSnapshot[]
   stockCategories     StockCategory[]
@@ -241,6 +242,23 @@ model StrategyPerformance {
   @@index([strategyId, isCurrentSnapshot])
   @@index([strategyId, snapshotDate])
   @@index([strategyId, periodStart])
+}
+
+// 現金股利的使用者覆寫：系統依除息日前持股自動算出應入帳金額，
+// 使用者可改成券商實際入帳金額（扣補充保費後），amount = 0 代表不入帳
+model DividendOverride {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  userId    String   @db.VarChar(36)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  symbol    String   @db.VarChar(20)
+  exDate    DateTime @db.Date
+  amount    Int
+  notes     String?  @db.Text
+  createdAt DateTime @default(now()) @db.Timestamp(6)
+  updatedAt DateTime @updatedAt @db.Timestamp(6)
+
+  @@unique([userId, symbol, exDate])
+  @@index([userId])
 }
 
 model AccountTransaction {

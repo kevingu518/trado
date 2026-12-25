@@ -328,6 +328,43 @@ class AccountService {
   }
 
   /**
+   * 現金股利清單：系統依除息日前持股試算，含使用者覆寫（TD-138）
+   */
+  async getDividends(userId) {
+    const rows = await EquityService.getDividends(userId);
+    const total = rows.reduce((sum, r) => sum + r.amount, 0);
+    return { total, items: [...rows].reverse() };
+  }
+
+  /**
+   * 修改某筆股利的實際入帳金額；amount = null 代表恢復系統試算值，0 代表不入帳
+   */
+  async setDividendAmount(userId, { symbol, exDate, amount, notes }) {
+    if (!symbol || !/^\d{4}-\d{2}-\d{2}$/.test(exDate || '')) {
+      throw new AppError('symbol 與 exDate 為必填', 400);
+    }
+    const where = { userId_symbol_exDate: { userId, symbol, exDate: new Date(exDate) } };
+    if (amount === null || amount === undefined || amount === '') {
+      await prisma.dividendOverride.deleteMany({ where: { userId, symbol, exDate: new Date(exDate) } });
+    } else {
+      const n = Number(amount);
+      if (!Number.isInteger(n) || n < 0) throw new AppError('金額必須是大於等於 0 的整數', 400);
+      const items = await EquityService.getDividends(userId);
+      if (!items.some((d) => d.symbol === symbol && d.exDate === exDate)) {
+        throw new AppError('找不到這筆股利', 404);
+      }
+      await prisma.dividendOverride.upsert({
+        where,
+        create: { userId, symbol, exDate: new Date(exDate), amount: n, notes: notes || null },
+        update: { amount: n, notes: notes || null },
+      });
+    }
+    // 股利會影響之後每一天的現金，歷史快照要從除息日起重算
+    await this._rebuildSnapshotsFrom(userId, exDate);
+    return this.getDividends(userId);
+  }
+
+  /**
    * 動態計算現金餘額
    * cashBalance = cashAdjustment + 入金 - 出金 - 買入成本(含手續費) + 賣出收入(扣手續費和稅)
    */
