@@ -16,6 +16,9 @@ router.put('/trade-settings', asyncHandler(accountController.updateTradeSettings
 router.get('/cash-health', asyncHandler(accountController.getCashHealth));
 router.get('/dividends', asyncHandler(accountController.getDividends));
 router.put('/dividends', asyncHandler(accountController.setDividendAmount));
+router.get('/reconciliation/status', asyncHandler(accountController.getReconciliationStatus));
+router.post('/reconciliation/holdings', asyncHandler(accountController.compareHoldings));
+router.post('/reconciliation/confirm', asyncHandler(accountController.confirmReconciliation));
 router.put('/cash-balance', asyncHandler(accountController.setCashBalance));
 
 export default router;

@@ -7,6 +7,9 @@ import { useBalance, useBalanceHistory, useCashHealth } from '../hooks/useAccoun
 import CashHealthBanner from './CashHealthBanner';
 import DepositModal from './DepositModal';
 import DividendSection from './DividendSection';
+import ReconcileBanner from './ReconcileBanner';
+import ReconcileModal from './ReconcileModal';
+import { useReconciliationStatus } from '../hooks/useReconciliation';
 import WithdrawModal from './WithdrawModal';
 import { useTheme } from '@/contexts/ThemeContext';
 import { colorThemes } from '@/config/colorThemes';
@@ -24,6 +27,8 @@ const BalanceManagement = () => {
   const [cashDate, setCashDate] = useState(dayjs());
   const [depositInitial, setDepositInitial] = useState(null);
   const { health, fetchHealth } = useCashHealth();
+  const { status: reconStatus, refresh: refreshRecon } = useReconciliationStatus();
+  const [reconOpen, setReconOpen] = useState(false);
 
   // 處理入金
   const handleDeposit = async (data) => {
@@ -160,6 +165,8 @@ const BalanceManagement = () => {
 
   return (
     <div>
+      <ReconcileBanner status={reconStatus} onReconcile={() => setReconOpen(true)} style={{ marginBottom: 24 }} />
+
       <CashHealthBanner
         health={health}
         style={{ marginBottom: 24 }}
@@ -185,6 +192,9 @@ const BalanceManagement = () => {
 
       {/* 操作按鈕 */}
       <Space style={{ marginBottom: 24 }}>
+        <Button onClick={() => setReconOpen(true)} style={{ borderRadius: '4px' }}>
+          持倉對帳{reconStatus?.lastReconciledDate ? `（已對帳到 ${reconStatus.lastReconciledDate}）` : ''}
+        </Button>
         <Button
           icon={<EditOutlined />}
           onClick={() => {
@@ -263,6 +273,8 @@ const BalanceManagement = () => {
         loading={loading}
         availableBalance={balance.availableBalance}
       />
+
+      <ReconcileModal open={reconOpen} onClose={() => setReconOpen(false)} onConfirmed={refreshRecon} />
 
       <DividendSection onChanged={() => { fetchBalance(); fetchHealth(); }} />
 
