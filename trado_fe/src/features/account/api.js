@@ -54,6 +54,14 @@ export const accountAPI = {
   setDividendAmount: (data) =>
     request.put('/account/dividends', data),
 
+  // 回來對帳：久未記錄狀態、持倉比對、標記已對帳
+  getReconciliationStatus: () =>
+    request.get('/account/reconciliation/status'),
+  compareHoldings: (data) =>
+    request.post('/account/reconciliation/holdings', data),
+  confirmReconciliation: (data) =>
+    request.post('/account/reconciliation/confirm', data),
+
   // ========== 交易設定相關 ==========
   // 取得交易設定
   getTradeSettings: () => 

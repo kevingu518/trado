@@ -9,6 +9,8 @@ import RiskOverviewCard from '../components/RiskOverviewCard'
 import PerformanceTrendCard from '../components/PerformanceTrendCard'
 import CashHealthBanner from '../../account/components/CashHealthBanner'
 import { useCashHealth } from '../../account/hooks/useAccount'
+import ReconcileBanner from '../../account/components/ReconcileBanner'
+import { useReconciliationStatus } from '../../account/hooks/useReconciliation'
 
 const Dashboard = () => {
   const navigate = useNavigate()
@@ -24,12 +26,18 @@ const Dashboard = () => {
   // 首屏只跟著 benchmark 變（AC-10：期間切換不影響今日類區塊）
   const { data: overview, loading: overviewLoading, error: overviewError } = useDashboardOverview(benchmark)
   const { health: cashHealth } = useCashHealth()
+  const { status: reconStatus } = useReconciliationStatus()
 
   return (
     <div className="Dashboard">
       <div className="dashboard-top-bar">
         <span className="text-title">儀表板</span>
         <div className="dashboard-top-right">
+          {reconStatus?.lastReconciledDate && (
+            <span className="text-hint">
+              {reconStatus.reconciledIsCurrent ? '已對帳到' : '上次對帳'} {reconStatus.lastReconciledDate}
+            </span>
+          )}
           <span className="text-hint">績效基準</span>
           <Segmented
             size="small"
@@ -42,6 +50,12 @@ const Dashboard = () => {
           />
         </div>
       </div>
+
+      <ReconcileBanner
+        status={reconStatus}
+        style={{ marginBottom: 16 }}
+        onReconcile={() => navigate('/settings?tab=balance')}
+      />
 
       <CashHealthBanner
         health={cashHealth}

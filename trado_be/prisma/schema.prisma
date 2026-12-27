@@ -72,6 +72,7 @@ model User {
   strategies     Strategy[]
   riskRule       RiskRule?
   dividendOverrides DividendOverride[]
+  reconciliationMarks ReconciliationMark[]
   accountTransactions AccountTransaction[]
   balanceSnapshots    BalanceSnapshot[]
   stockCategories     StockCategory[]
@@ -259,6 +260,20 @@ model DividendOverride {
 
   @@unique([userId, symbol, exDate])
   @@index([userId])
+}
+
+// 持倉對帳紀錄：使用者貼上券商庫存、與系統完全一致時才會留下一筆，
+// 代表「帳務到這天為止已和券商核對過」，是績效可信度的證明
+model ReconciliationMark {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  userId    String   @db.VarChar(36)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asOfDate  DateTime @db.Date
+  holdings  Json                      // 對帳當下的券商庫存 [{symbol, shares}]
+  cash      Int?                      // 對帳時一併核對的現金餘額（可空）
+  createdAt DateTime @default(now()) @db.Timestamp(6)
+
+  @@index([userId, asOfDate])
 }
 
 model AccountTransaction {

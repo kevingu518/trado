@@ -1,4 +1,5 @@
 import AccountService from '../services/AccountService.js';
+import ReconciliationService from '../services/ReconciliationService.js';
 
 const accountController = {
   async getBalance(req, res) {
@@ -54,6 +55,20 @@ const accountController = {
     const { symbol, exDate, amount, notes } = req.body;
     const data = await AccountService.setDividendAmount(req.user.id, { symbol, exDate, amount, notes });
     res.json({ success: true, data });
+  },
+
+  async getReconciliationStatus(req, res) {
+    res.json({ success: true, data: await ReconciliationService.getStatus(req.user.id) });
+  },
+
+  async compareHoldings(req, res) {
+    const { holdings, cash } = req.body;
+    res.json({ success: true, data: await ReconciliationService.compare(req.user.id, { holdings, cash }) });
+  },
+
+  async confirmReconciliation(req, res) {
+    const { holdings, cash } = req.body;
+    res.json({ success: true, data: await ReconciliationService.confirm(req.user.id, { holdings, cash }) });
   },
 
   async getCashHealth(req, res) {
