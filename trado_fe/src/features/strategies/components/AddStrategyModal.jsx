@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react'
-import { Drawer, Form, Input, Select, Button, InputNumber, Row, Col, Space } from 'antd'
+import { Drawer, Form, Input, Select, Button, InputNumber, Row, Col, Space, Modal, Dropdown } from 'antd'
 import { STRATEGY_STATUS, STRATEGY_STATUS_MAP } from '../services/strategyDTO'
+import { STRATEGY_TEMPLATES, hasPlaceholders } from '../services/strategyTemplates'
 import PerfectScrollbar from 'react-perfect-scrollbar'
 import 'react-perfect-scrollbar/dist/css/styles.css'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -81,7 +82,18 @@ const AddStrategyDrawer = ({
         form.setFields([{ name: 'holdingDaysMax', errors: ['最長天數不可小於最短天數'] }])
         return
       }
-      onSubmit({ ...values, status, isActive: STRATEGY_STATUS_MAP[status].selectable })
+      const submit = () => onSubmit({ ...values, status, isActive: STRATEGY_STATUS_MAP[status].selectable })
+      if (hasPlaceholders(values)) {
+        Modal.confirm({
+          title: '還有範本提示文字沒改',
+          content: '有欄位仍留著「（請填…）」。確定要直接存成策略嗎？',
+          okText: '仍要儲存',
+          cancelText: '回去修改',
+          onOk: submit,
+        })
+        return
+      }
+      submit()
     } catch (error) {
       console.error('表單驗證失敗:', error)
     }
@@ -105,6 +117,19 @@ const AddStrategyDrawer = ({
       styles={{ body: { padding: 0, overflow: 'hidden' } }}
       extra={
         <Space>
+          {!isEditMode && (
+            <Dropdown
+              menu={{
+                items: STRATEGY_TEMPLATES.map((t) => ({ key: t.key, label: t.label })),
+                onClick: ({ key }) => {
+                  const tpl = STRATEGY_TEMPLATES.find((t) => t.key === key)
+                  if (tpl) form.setFieldsValue(tpl.values)
+                },
+              }}
+            >
+              <Button size="small">套用範本</Button>
+            </Dropdown>
+          )}
           <span style={{ marginRight: 8, fontSize: '12px' }}>策略狀態：</span>
           <Select
             value={status}
